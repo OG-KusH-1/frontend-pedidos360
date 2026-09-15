@@ -1,0 +1,60 @@
+﻿# ===================================
+# ANGULAR / NODE .gitignore
+# Proyecto: frontend-pedidos360
+# ===================================
+
+# --- Dependencias de Node ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# --- Build / Distribución ---
+dist/
+build/
+out/
+.angular/
+.cache/
+
+# --- Variables de entorno y secretos ---
+.env
+.env.*
+!.env.example
+src/environments/environment.prod.ts
+src/environments/environment.staging.ts
+
+# --- IDEs y editores ---
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.project
+.classpath
+.settings/
+*.iml
+
+# --- Sistema Operativo ---
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# --- Testing y cobertura ---
+/coverage
+.nyc_output/
+cypress/videos/
+cypress/screenshots/
+
+# --- Logs ---
+logs/
+*.log
+
+# --- Miscelánea ---
+*.tgz
+*.zip
+.sass-cache/
+typings/
