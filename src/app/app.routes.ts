@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // APP ROUTES
 //
 // Estrategia de proteccion de rutas:
@@ -30,14 +30,14 @@ export const APP_ROUTES: Routes = [
     canActivate: [MsalGuard, authGuard],
   },
   {
-    // Ruta raiz: redirige a dashboard (que tiene los guards)
+    // Ruta raiz: redirige al login para que el usuario vea el boton
     path:        '',
-    redirectTo:  'dashboard',
+    redirectTo:  'login',
     pathMatch:   'full',
   },
   {
-    // Wildcard: cualquier ruta desconocida -> dashboard
+    // Wildcard: cualquier ruta desconocida -> login
     path:       '**',
-    redirectTo: 'dashboard',
+    redirectTo: 'login',
   },
 ];
