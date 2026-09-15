@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // AUTH INTERCEPTOR - Inyeccion de JWT y manejo de errores HTTP
 //
 // Este interceptor funcional (Angular 17+) se encarga de:
@@ -14,8 +14,8 @@ import { HttpInterceptorFn, HttpRequest, HttpHandlerFn, HttpErrorResponse } from
 import { inject } from '@angular/core';
 import { catchError, switchMap, take } from 'rxjs/operators';
 import { throwError } from 'rxjs';
-import { AuthService } from '../auth/auth.service';
-import { environment } from '../../environments/environment';
+import { AuthService } from '../../auth/auth.service';
+import { environment } from '../../../environments/environment';
 
 /**
  * Interceptor funcional que:
@@ -92,7 +92,7 @@ function handleHttpError(error: HttpErrorResponse, authService: AuthService) {
  * Compara contra el protectedResourceMap del environment.
  */
 function isApiRequest(url: string): boolean {
-  return environment.protectedResourceMap.some(([apiUrl]) =>
+  return environment.protectedResourceMap.some(([apiUrl]: [string, string[]]) =>
     url.startsWith(apiUrl)
   );
 }

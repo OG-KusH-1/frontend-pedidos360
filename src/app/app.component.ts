@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // APP COMPONENT - Componente raiz de la aplicacion
 // Maneja el procesamiento del retorno del IDaaS (MSAL redirect)
 // ============================================================
@@ -19,7 +19,7 @@ import {
   selector: 'app-root',
   standalone: true,
   imports: [CommonModule, RouterOutlet, RouterLink],
-  template: 
+  template: `
     <nav class="navbar" *ngIf="isAuthenticated">
       <span class="brand">Pedidos360</span>
       <span class="user-info">
@@ -30,8 +30,8 @@ import {
     <main>
       <router-outlet />
     </main>
-  ,
-  styles: [
+  `,
+  styles: [`
     .navbar {
       display: flex;
       align-items: center;
@@ -51,7 +51,7 @@ import {
       cursor: pointer;
     }
     main { padding: 24px; }
-  ],
+  `]
 })
 export class AppComponent implements OnInit, OnDestroy {
   title = 'Pedidos360';
@@ -66,30 +66,16 @@ export class AppComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    /**
-     * PASO CRITICO: Procesar el retorno del IDaaS.
-     * Cuando Azure redirige de vuelta a la app, MSAL necesita
-     * procesar los parametros de la URL (#id_token, code, etc.)
-     * handleRedirectObservable() hace esto de forma segura.
-     */
     this.msalService.handleRedirectObservable().subscribe({
       next: (result: AuthenticationResult | null) => {
         if (result) {
-          console.log('[MSAL] Login exitoso via redirect:', result.account?.username);
           this.msalService.instance.setActiveAccount(result.account);
         }
         this.updateAuthState();
       },
-      error: (error) => {
-        console.error('[MSAL] Error al procesar redirect:', error);
-      },
+      error: (error) => console.error(error),
     });
 
-    /**
-     * Suscribirse al flujo de interacciones de MSAL.
-     * Cuando una interaccion (login/logout) termina, actualizamos
-     * el estado de autenticacion del componente.
-     */
     this.msalBroadcastService.inProgress$
       .pipe(
         filter((status: InteractionStatus) => status === InteractionStatus.None),
@@ -99,10 +85,6 @@ export class AppComponent implements OnInit, OnDestroy {
         this.updateAuthState();
       });
 
-    /**
-     * Escuchar eventos especificos de MSAL para reaccionar
-     * ante LOGIN_SUCCESS, LOGOUT_SUCCESS, etc.
-     */
     this.msalBroadcastService.msalSubject$
       .pipe(
         filter((msg: EventMessage) =>
@@ -118,7 +100,6 @@ export class AppComponent implements OnInit, OnDestroy {
       });
   }
 
-  /** Actualiza el estado de autenticacion consultando MSAL */
   private updateAuthState(): void {
     const accounts = this.msalService.instance.getAllAccounts();
     this.isAuthenticated = accounts.length > 0;
@@ -128,7 +109,6 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Cierra la sesion y redirige al IDaaS para limpiar la sesion SSO */
   logout(): void {
     this.msalService.logoutRedirect({
       postLogoutRedirectUri: '/login',

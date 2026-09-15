@@ -9,7 +9,7 @@ export const environment = {
   // --- Azure Entra ID (IDaaS) ---
   msalConfig: {
     auth: {
-      clientId:              'a3557daf-0f04-458e-ba1e-79b5200583ef',
+      clientId:              'f0350655-9e84-4f2b-b585-3aa8f1d2d64c',
       tenantId:              '0b35a36d-71da-40b9-bf0e-6f6de270b817',
       authority:             'https://login.microsoftonline.com/0b35a36d-71da-40b9-bf0e-6f6de270b817',
       redirectUri:           'http://localhost:4200',

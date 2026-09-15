@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // TOKEN INFO COMPONENT - Visor de claims del JWT
 //
 // Muestra los claims del token decodificado en una tabla.
@@ -8,7 +8,7 @@
 // ============================================================
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AuthService, JwtClaims } from '../../auth/auth.service';
+import { AuthService, JwtClaims } from '../../../auth/auth.service';
 
 interface ClaimRow {
   claim: string;
