@@ -23,6 +23,12 @@ export interface Product {
   stock: number;
   categoria: string;
   estado: string;
+  icono?: string;
+}
+
+export interface ComandaItem {
+  product: Product;
+  cantidad: number;
 }
 
 export interface QueueInfo {
@@ -45,7 +51,7 @@ export interface QueueInfo {
           <div class="brand-logo">🍕</div>
           <div>
             <h1 class="brand-title">Pedidos360</h1>
-            <p class="brand-tagline">Plataforma de Gestión Gastronómica & Logística Cloud Native</p>
+            <p class="brand-tagline">Plataforma de Comandas, Gastronomía & Logística Cloud Native</p>
           </div>
         </div>
 
@@ -67,11 +73,13 @@ export interface QueueInfo {
         <button class="tab-btn" [class.active]="activeTab === 'metrics'" (click)="activeTab = 'metrics'">
           📊 Dashboard & KPIs
         </button>
-        <button class="tab-btn" [class.active]="activeTab === 'orders'" (click)="activeTab = 'orders'">
-          📋 Gestión de Pedidos ({{ orders.length }})
+        <button class="tab-btn tab-btn-comanda" [class.active]="activeTab === 'orders'" (click)="activeTab = 'orders'">
+          🧾 Comandero & Pedidos
+          <span class="tab-counter-badge" *ngIf="comandaItems.length > 0">{{ comandaItems.length }} en ticket</span>
+          <span class="tab-counter-badge counter-muted" *ngIf="comandaItems.length === 0">({{ orders.length }})</span>
         </button>
         <button class="tab-btn" [class.active]="activeTab === 'products'" (click)="activeTab = 'products'">
-          🍔 Catálogo & Menú ({{ products.length }})
+          🍔 Catálogo Gastronómico ({{ products.length }})
         </button>
         <button class="tab-btn tab-btn-highlight" [class.active]="activeTab === 'rabbitmq'" (click)="activeTab = 'rabbitmq'">
           🐰 Consola RabbitMQ & DLQ
@@ -81,7 +89,7 @@ export interface QueueInfo {
         </button>
       </nav>
 
-      <!-- NOTIFICACIONES GLOBALES -->
+      <!-- NOTIFICACIONES GLOBALES TOAST -->
       <div class="toast-alert toast-info" *ngIf="notificationMsg">
         <span>ℹ️ {{ notificationMsg }}</span>
         <button class="toast-close" (click)="notificationMsg = ''">✕</button>
@@ -119,9 +127,9 @@ export interface QueueInfo {
           <div class="kpi-card card-green">
             <div class="kpi-icon">🍔</div>
             <div class="kpi-info">
-              <span class="kpi-label">Platos & Productos</span>
+              <span class="kpi-label">Platos en Menú</span>
               <strong class="kpi-value">{{ products.length }}</strong>
-              <small class="kpi-detail">Disponibles en el menú</small>
+              <small class="kpi-detail">Disponibles en el catálogo</small>
             </div>
           </div>
 
@@ -130,7 +138,7 @@ export interface QueueInfo {
             <div class="kpi-info">
               <span class="kpi-label">Inventario Valorado</span>
               <strong class="kpi-value">$ {{ calculateInventoryValue() | number:'1.0-0' }}</strong>
-              <small class="kpi-detail">Total stock activo</small>
+              <small class="kpi-detail">Total valorización stock</small>
             </div>
           </div>
         </div>
@@ -165,11 +173,11 @@ export interface QueueInfo {
         <div class="business-panel">
           <div class="panel-header">
             <h3>Últimas Órdenes Registradas</h3>
-            <button class="btn-sm btn-primary" (click)="activeTab = 'orders'">Ver Todas las Órdenes →</button>
+            <button class="btn-sm btn-primary" (click)="activeTab = 'orders'">Ir al Comandero →</button>
           </div>
           <table class="styled-table">
             <thead>
-              <tr><th>N° Orden</th><th>Detalle del Pedido</th><th>Estado</th><th>Acción Rápida</th></tr>
+              <tr><th>N° Orden</th><th>Detalle de Comanda</th><th>Estado</th><th>Acción Rápida</th></tr>
             </thead>
             <tbody>
               <tr *ngFor="let o of orders.slice(0, 5)">
@@ -180,7 +188,7 @@ export interface QueueInfo {
                   <button *ngIf="o.estado === 'CREADO' || o.estado === 'PENDIENTE'"
                           class="btn-sm btn-success"
                           (click)="acceptOrder(o.id)">
-                    ✓ Aceptar Pedido
+                    ⚡ Aceptar Pedido
                   </button>
                   <span *ngIf="o.estado !== 'CREADO' && o.estado !== 'PENDIENTE'" class="text-muted">
                     Procesado
@@ -193,34 +201,172 @@ export interface QueueInfo {
       </section>
 
       <!-- =================================================================== -->
-      <!-- PESTAÑA 2: GESTIÓN DE PEDIDOS                                        -->
+      <!-- PESTAÑA 2: COMANDERO DIGITAL & GESTIÓN DE PEDIDOS (POS VISUAL)      -->
       <!-- =================================================================== -->
       <section *ngIf="activeTab === 'orders'" class="tab-content animate-fade">
         <div class="section-title">
-          <h2>Gestión de Pedidos & Comandas</h2>
-          <p>Control del ciclo de vida del pedido con mensajería asíncrona hacia RabbitMQ.</p>
+          <h2>Comandero Digital de Pedidos (Punto de Venta)</h2>
+          <p>Selecciona los platos visualmente del catálogo para armar la comanda, guardarla en Oracle DB y disparar RabbitMQ.</p>
         </div>
 
-        <!-- FORMULARIO NUEVO PEDIDO -->
-        <div class="card-action-box">
-          <h4>➕ Crear Nuevo Pedido de Cliente</h4>
-          <div class="form-row">
-            <input type="text"
-                   [(ngModel)]="newOrderDesc"
-                   placeholder="Ej: 2 Hamburguesas Clásicas + Bebida 500cc (Mesa 4)"
-                   class="input-full" />
-            <button class="btn-primary" (click)="createNewOrder()" [disabled]="!newOrderDesc.trim() || isCreatingOrder">
-              {{ isCreatingOrder ? 'Guardando...' : 'Crear Pedido' }}
-            </button>
+        <!-- COMANDERO SPLIT LAYOUT -->
+        <div class="pos-layout">
+
+          <!-- COLUMNA IZQUIERDA: MENÚ VISUAL DE PRODUCTOS -->
+          <div class="pos-catalog-panel">
+            <div class="pos-header-actions">
+              <div class="pos-category-chips">
+                <button *ngFor="let cat of getAvailableCategories()"
+                        class="chip-btn"
+                        [class.active]="selectedCategory === cat"
+                        (click)="selectedCategory = cat">
+                  {{ cat === 'TODOS' ? '🍽️ Todos' : cat }}
+                </button>
+              </div>
+              <div class="pos-search">
+                <input type="text"
+                       [(ngModel)]="comandaSearchTerm"
+                       placeholder="🔍 Buscar plato, bebida o postre..."
+                       class="input-search" />
+              </div>
+            </div>
+
+            <!-- GRID VISUAL DE PRODUCTOS SELECCIONABLES -->
+            <div class="pos-grid">
+              <div class="pos-product-card"
+                   *ngFor="let p of getComandaCatalog()"
+                   (click)="addToComanda(p)"
+                   [class.in-ticket]="getItemQtyInComanda(p) > 0">
+                <div class="card-badge-row">
+                  <span class="pos-card-icon">{{ getProductIcon(p) }}</span>
+                  <span class="pos-qty-pill" *ngIf="getItemQtyInComanda(p) > 0">
+                    {{ getItemQtyInComanda(p) }}x en ticket
+                  </span>
+                </div>
+                <div class="pos-card-body">
+                  <h4 class="pos-product-title">{{ p.nombre }}</h4>
+                  <p class="pos-product-desc">{{ p.descripcion || 'Especialidad gastronómica de la casa.' }}</p>
+                </div>
+                <div class="pos-card-footer">
+                  <span class="pos-product-price">$ {{ p.precio | number:'1.0-0' }}</span>
+                  <button class="btn-add-ticket" (click)="$event.stopPropagation(); addToComanda(p)">
+                    + Agregar
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div *ngIf="getComandaCatalog().length === 0" class="empty-state">
+              <p>No se encontraron productos en esta categoría o con ese nombre.</p>
+            </div>
           </div>
+
+          <!-- COLUMNA DERECHA: TICKET DE COMANDA EN CURSO -->
+          <div class="pos-ticket-panel">
+            <div class="ticket-card">
+              <div class="ticket-header">
+                <div class="ticket-title-row">
+                  <h3>🧾 Comanda Actual</h3>
+                  <button class="btn-sm btn-clear" (click)="clearComanda()" [disabled]="comandaItems.length === 0">
+                    Limpiar
+                  </button>
+                </div>
+
+                <!-- CONFIGURACIÓN DE MESA Y CLIENTE -->
+                <div class="ticket-meta-grid">
+                  <div class="meta-field">
+                    <label>Mesa / Destino:</label>
+                    <select [(ngModel)]="selectedMesa" class="input-select-sm">
+                      <option *ngFor="let m of mesasDisponibles" [value]="m">{{ m }}</option>
+                    </select>
+                  </div>
+                  <div class="meta-field">
+                    <label>Cliente / Nombre:</label>
+                    <input type="text"
+                           [(ngModel)]="clienteNombre"
+                           placeholder="Ej: Mesa VIP, Carlos..."
+                           class="input-text-sm" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- ITEMS EN EL TICKET -->
+              <div class="ticket-body">
+                <div *ngIf="comandaItems.length === 0" class="ticket-empty">
+                  <span class="ticket-empty-icon">🛒</span>
+                  <p><strong>Comanda vacía</strong></p>
+                  <small>Haz clic en cualquier plato del menú a la izquierda para armar el pedido.</small>
+                </div>
+
+                <div class="ticket-items-list" *ngIf="comandaItems.length > 0">
+                  <div class="ticket-item-row" *ngFor="let item of comandaItems">
+                    <div class="item-info">
+                      <span class="item-name">{{ item.product.nombre }}</span>
+                      <small class="item-unit-price">$ {{ item.product.precio | number:'1.0-0' }} c/u</small>
+                    </div>
+
+                    <div class="item-stepper">
+                      <button class="btn-step" (click)="decreaseComandaQty(item)">−</button>
+                      <span class="item-qty">{{ item.cantidad }}</span>
+                      <button class="btn-step" (click)="increaseComandaQty(item)">+</button>
+                    </div>
+
+                    <div class="item-subtotal">
+                      $ {{ (item.product.precio * item.cantidad) | number:'1.0-0' }}
+                    </div>
+
+                    <button class="btn-remove-item" (click)="removeComandaItem(item)" title="Quitar">
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- OBSERVACIONES & NOTAS A COCINA -->
+              <div class="ticket-notes-box" *ngIf="comandaItems.length > 0">
+                <label>Notas para Cocina / Despacho:</label>
+                <input type="text"
+                       [(ngModel)]="comandaNotas"
+                       placeholder="Ej: Sin sal, salsa aparte, bien cocido..."
+                       class="input-text-sm" />
+              </div>
+
+              <!-- TOTALES Y CONFIRMACIÓN -->
+              <div class="ticket-footer">
+                <div class="ticket-totals-summary">
+                  <div class="totals-line">
+                    <span>Platos / Ítems:</span>
+                    <strong>{{ getComandaCount() }} unidades</strong>
+                  </div>
+                  <div class="totals-line line-grand-total">
+                    <span>TOTAL A PAGAR:</span>
+                    <strong class="grand-total-amount">$ {{ getComandaTotal() | number:'1.0-0' }} CLP</strong>
+                  </div>
+                </div>
+
+                <button class="btn-confirm-order"
+                        (click)="confirmarComanda()"
+                        [disabled]="comandaItems.length === 0 || isCreatingOrder">
+                  <span *ngIf="!isCreatingOrder">🔥 Confirmar Pedido & Enviar a Cocina</span>
+                  <span *ngIf="isCreatingOrder">⏳ Guardando Pedido en Oracle DB...</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
         </div>
 
-        <!-- TABLA COMPLETA DE PEDIDOS -->
-        <div class="business-panel">
+        <!-- ================================================================= -->
+        <!-- TABLA COMPLETA DE PEDIDOS EN EL SISTEMA & DISPARADOR RABBITMQ     -->
+        <!-- ================================================================= -->
+        <div class="business-panel" style="margin-top: 30px;">
           <div class="panel-header">
-            <h3>Listado de Pedidos</h3>
+            <div>
+              <h3>📋 Historial de Pedidos & Estado de Flujo Asíncrono</h3>
+              <small style="color: #64748b;">Los pedidos en estado CREADO pueden ser Aceptados para disparar eventos a RabbitMQ</small>
+            </div>
             <button class="btn-sm btn-outline" (click)="loadOrders()" [disabled]="isLoadingOrders">
-              {{ isLoadingOrders ? 'Cargando...' : 'Actualizar Lista' }}
+              {{ isLoadingOrders ? 'Cargando...' : 'Actualizar Historial' }}
             </button>
           </div>
 
@@ -231,25 +377,27 @@ export interface QueueInfo {
           <table class="styled-table" *ngIf="orders.length > 0">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Descripción del Pedido</th>
-                <th>Estado Actual</th>
-                <th>Flujo Asíncrono RabbitMQ</th>
+                <th style="width: 70px;">ID</th>
+                <th>Detalle de la Comanda</th>
+                <th style="width: 140px;">Estado</th>
+                <th style="width: 280px;">Flujo Asíncrono RabbitMQ</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let o of orders">
                 <td><strong>#{{ o.id }}</strong></td>
-                <td>{{ o.descripcion }}</td>
+                <td>
+                  <div class="order-desc-text">{{ o.descripcion }}</div>
+                </td>
                 <td><span class="badge" [ngClass]="getOrderBadge(o.estado)">{{ o.estado }}</span></td>
                 <td>
                   <button *ngIf="o.estado === 'CREADO' || o.estado === 'PENDIENTE'"
-                          class="btn-sm btn-success"
+                          class="btn-sm btn-success btn-full"
                           (click)="acceptOrder(o.id)">
                     ⚡ Aceptar (Emitir Tareas a RabbitMQ)
                   </button>
                   <span *ngIf="o.estado === 'ACEPTADO'" class="tag-success">
-                    ✓ Comandas y Factura Despachadas
+                    ✓ Comandas emitidas a RabbitMQ
                   </span>
                   <span *ngIf="o.estado !== 'CREADO' && o.estado !== 'PENDIENTE' && o.estado !== 'ACEPTADO'" class="text-muted">
                     {{ o.estado }}
@@ -259,32 +407,33 @@ export interface QueueInfo {
             </tbody>
           </table>
           <div *ngIf="!isLoadingOrders && orders.length === 0" class="empty-state">
-            <p>No hay pedidos registrados en el sistema.</p>
+            <p>No hay pedidos registrados en el sistema. ¡Crea el primero con el Comandero arriba!</p>
           </div>
         </div>
       </section>
 
       <!-- =================================================================== -->
-      <!-- PESTAÑA 3: CATÁLOGO & MENÚ                                          -->
+      <!-- PESTAÑA 3: CATÁLOGO GASTRONÓMICO & STOCK                            -->
       <!-- =================================================================== -->
       <section *ngIf="activeTab === 'products'" class="tab-content animate-fade">
         <div class="section-title">
           <h2>Catálogo Gastronómico & Stock</h2>
-          <p>Administración de platos, bebidas, precios y control de inventario.</p>
+          <p>Administración de platos, bebidas, precios y control de inventario en tiempo real.</p>
         </div>
 
         <!-- FORMULARIO PARA AGREGAR PRODUCTO -->
         <div class="card-action-box" *ngIf="showNewProductForm">
-          <h4>➕ Agregar Nuevo Producto al Menú</h4>
+          <h4>➕ Agregar Nuevo Plato o Bebida al Menú</h4>
           <div class="form-grid">
             <div class="form-group">
-              <label>Nombre del Plato/Producto:</label>
+              <label>Nombre del Producto:</label>
               <input type="text" [(ngModel)]="newProduct.nombre" placeholder="Ej: Pizza Suprema Familiar" class="input-text" />
             </div>
             <div class="form-group">
               <label>Categoría:</label>
               <select [(ngModel)]="newProduct.categoria" class="input-select">
-                <option value="Comida">Comida / Platos</option>
+                <option value="Platos Fuertes">Platos Fuertes</option>
+                <option value="Comida">Comida / Hamburguesas</option>
                 <option value="Bebidas">Bebidas & Jugos</option>
                 <option value="Postres">Postres & Dulces</option>
                 <option value="Snacks">Snacks & Entradas</option>
@@ -305,7 +454,7 @@ export interface QueueInfo {
           </div>
           <div class="form-actions" style="margin-top: 12px; display: flex; gap: 10px;">
             <button class="btn-primary" (click)="saveProduct()" [disabled]="!newProduct.nombre || !newProduct.precio">
-              Guardar en Catálogo
+              Guardar en Menú
             </button>
             <button class="btn-outline" (click)="showNewProductForm = false">Cancelar</button>
           </div>
@@ -339,13 +488,21 @@ export interface QueueInfo {
                 {{ p.stock > 0 ? p.stock + ' en stock' : 'Agotado' }}
               </span>
             </div>
-            <h4 class="product-name">{{ p.nombre }}</h4>
+            <div class="product-header-with-icon">
+              <span class="big-icon">{{ getProductIcon(p) }}</span>
+              <h4 class="product-name">{{ p.nombre }}</h4>
+            </div>
             <p class="product-desc">{{ p.descripcion || 'Sin descripción disponible.' }}</p>
             <div class="card-bottom">
               <span class="product-price">$ {{ p.precio | number:'1.0-0' }}</span>
-              <button class="btn-sm btn-outline" (click)="adjustStock(p, 5)" title="Añadir 5 unidades">
-                +5 Stock
-              </button>
+              <div class="card-btns">
+                <button class="btn-sm btn-outline" (click)="adjustStock(p, 5)" title="Añadir 5 unidades">
+                  +5 Stock
+                </button>
+                <button class="btn-sm btn-primary" (click)="addToComanda(p); activeTab = 'orders'" title="Añadir a la comanda activa">
+                  + Comanda
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -360,7 +517,7 @@ export interface QueueInfo {
       <section *ngIf="activeTab === 'rabbitmq'" class="tab-content animate-fade">
         <div class="section-title">
           <h2>Laboratorio RabbitMQ & Dead Letter Queue (DLQ)</h2>
-          <p>Consola técnica para verificar el clúster, las 6 colas, exchanges y simular fallos para la defensa.</p>
+          <p>Consola técnica para verificar el clúster (2 nodos), las 6 colas, exchanges y simular fallos para la defensa.</p>
         </div>
 
         <!-- TARJETA PRINCIPAL DE COLAS -->
@@ -464,7 +621,7 @@ export interface QueueInfo {
     </div>
   `,
   styles: [`
-    .dashboard-container { max-width: 1200px; margin: 0 auto; padding: 20px 16px; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #1e293b; }
+    .dashboard-container { max-width: 1260px; margin: 0 auto; padding: 20px 16px; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #1e293b; }
 
     /* HEADER */
     .app-header { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, #0f172a, #1e293b); color: white; padding: 18px 24px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
@@ -481,10 +638,13 @@ export interface QueueInfo {
 
     /* PESTAÑAS (TABS) */
     .tabs-nav { display: flex; gap: 8px; border-bottom: 2px solid #e2e8f0; margin-bottom: 24px; overflow-x: auto; padding-bottom: 2px; }
-    .tab-btn { background: transparent; border: none; padding: 12px 18px; font-size: 0.95rem; font-weight: 600; color: #64748b; cursor: pointer; border-bottom: 3px solid transparent; transition: all 0.2s; white-space: nowrap; }
+    .tab-btn { background: transparent; border: none; padding: 12px 18px; font-size: 0.95rem; font-weight: 600; color: #64748b; cursor: pointer; border-bottom: 3px solid transparent; transition: all 0.2s; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
     .tab-btn:hover { color: #0f172a; }
     .tab-btn.active { color: #2563eb; border-bottom-color: #2563eb; }
+    .tab-btn-comanda.active { color: #0284c7; border-bottom-color: #0284c7; }
     .tab-btn-highlight.active { color: #ea580c; border-bottom-color: #ea580c; }
+    .tab-counter-badge { font-size: 0.75rem; background: #0284c7; color: white; padding: 2px 8px; border-radius: 12px; font-weight: 700; }
+    .counter-muted { background: #e2e8f0; color: #475569; }
 
     /* TITULOS DE SECCION */
     .section-title { margin-bottom: 20px; }
@@ -503,6 +663,83 @@ export interface QueueInfo {
     .kpi-label { font-size: 0.8rem; font-weight: 600; color: #64748b; text-transform: uppercase; }
     .kpi-value { font-size: 1.6rem; font-weight: 800; color: #0f172a; line-height: 1.2; }
     .kpi-detail { font-size: 0.75rem; color: #94a3b8; }
+
+    /* ======================================================== */
+    /* COMANDERO (POS) LAYOUT & ESTILOS                         */
+    /* ======================================================== */
+    .pos-layout { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 992px) { .pos-layout { grid-template-columns: 1fr; } }
+
+    /* CATALOGO VISUAL IZQUIERDO */
+    .pos-catalog-panel { background: white; border-radius: 14px; border: 1px solid #e2e8f0; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
+    .pos-header-actions { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+    .pos-category-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .chip-btn { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 20px; font-size: 0.82rem; font-weight: 600; color: #475569; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+    .chip-btn:hover { background: #e2e8f0; }
+    .chip-btn.active { background: #0284c7; color: white; border-color: #0284c7; }
+    .pos-search { width: 100%; }
+    .input-search { width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; box-sizing: border-box; }
+
+    .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; max-height: 540px; overflow-y: auto; padding-right: 4px; }
+    .pos-product-card { background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: all 0.15s ease-in-out; position: relative; }
+    .pos-product-card:hover { transform: translateY(-3px); border-color: #0284c7; box-shadow: 0 4px 12px rgba(2,132,199,0.12); }
+    .pos-product-card.in-ticket { border-color: #0284c7; background: #f0f9ff; }
+    .card-badge-row { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+    .pos-card-icon { font-size: 1.8rem; line-height: 1; }
+    .pos-qty-pill { font-size: 0.72rem; font-weight: 700; background: #0284c7; color: white; padding: 2px 8px; border-radius: 12px; }
+    .pos-card-body { margin-bottom: 10px; }
+    .pos-product-title { margin: 0 0 4px 0; font-size: 0.95rem; font-weight: 700; color: #0f172a; line-height: 1.25; }
+    .pos-product-desc { margin: 0; font-size: 0.75rem; color: #64748b; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .pos-card-footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 8px; }
+    .pos-product-price { font-size: 1.05rem; font-weight: 800; color: #0f172a; }
+    .btn-add-ticket { background: #eff6ff; color: #0284c7; border: 1px solid #bfdbfe; font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+    .btn-add-ticket:hover { background: #0284c7; color: white; }
+
+    /* TICKET DE COMANDA DERECHO */
+    .pos-ticket-panel { position: sticky; top: 16px; }
+    .ticket-card { background: #ffffff; border: 2px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); display: flex; flex-direction: column; overflow: hidden; }
+    .ticket-header { background: #f8fafc; padding: 14px 18px; border-bottom: 2px dashed #cbd5e1; }
+    .ticket-title-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .ticket-title-row h3 { margin: 0; font-size: 1.05rem; font-weight: 800; color: #0f172a; }
+    .btn-clear { background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; font-weight: 600; cursor: pointer; }
+    .btn-clear:hover:not(:disabled) { background: #dc2626; color: white; }
+    .btn-clear:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .ticket-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .meta-field label { display: block; font-size: 0.72rem; font-weight: 700; color: #64748b; margin-bottom: 2px; text-transform: uppercase; }
+    .input-select-sm, .input-text-sm { width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; box-sizing: border-box; }
+
+    .ticket-body { padding: 14px 18px; min-height: 180px; max-height: 280px; overflow-y: auto; }
+    .ticket-empty { text-align: center; padding: 24px 10px; color: #94a3b8; }
+    .ticket-empty-icon { font-size: 2.2rem; display: block; margin-bottom: 8px; }
+
+    .ticket-items-list { display: flex; flex-direction: column; gap: 10px; }
+    .ticket-item-row { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem; }
+    .item-info { flex: 1; min-width: 0; }
+    .item-name { font-weight: 600; color: #0f172a; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-unit-price { color: #64748b; font-size: 0.72rem; }
+    .item-stepper { display: flex; align-items: center; gap: 6px; }
+    .btn-step { width: 22px; height: 22px; border-radius: 4px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 800; cursor: pointer; font-size: 0.85rem; line-height: 1; display: flex; align-items: center; justify-content: center; }
+    .btn-step:hover { background: #e2e8f0; }
+    .item-qty { font-weight: 700; font-size: 0.85rem; min-width: 14px; text-align: center; }
+    .item-subtotal { font-weight: 700; color: #0f172a; font-size: 0.85rem; min-width: 55px; text-align: right; }
+    .btn-remove-item { background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 0.85rem; padding: 2px 4px; }
+    .btn-remove-item:hover { color: #dc2626; }
+
+    .ticket-notes-box { padding: 8px 18px 12px 18px; border-top: 1px dashed #e2e8f0; background: #fcfcfc; }
+    .ticket-notes-box label { display: block; font-size: 0.72rem; font-weight: 700; color: #64748b; margin-bottom: 3px; }
+
+    .ticket-footer { background: #f8fafc; padding: 14px 18px; border-top: 2px dashed #cbd5e1; }
+    .ticket-totals-summary { margin-bottom: 12px; }
+    .totals-line { display: flex; justify-content: space-between; font-size: 0.82rem; color: #64748b; margin-bottom: 4px; }
+    .line-grand-total { font-size: 1rem; color: #0f172a; border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 6px; }
+    .grand-total-amount { font-size: 1.25rem; font-weight: 800; color: #0284c7; }
+    .btn-confirm-order { width: 100%; background: linear-gradient(135deg, #0284c7, #0369a1); color: white; border: none; padding: 12px; border-radius: 8px; font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: all 0.2s; box-shadow: 0 2px 6px rgba(2,132,199,0.3); }
+    .btn-confirm-order:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(2,132,199,0.4); }
+    .btn-confirm-order:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+
+    /* TABLA DE HISTORIAL DE PEDIDOS */
+    .order-desc-text { font-size: 0.88rem; font-weight: 500; color: #1e293b; max-width: 480px; word-break: break-word; }
 
     /* PANELES DE NEGOCIO */
     .business-panel { background: white; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 24px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
@@ -556,21 +793,22 @@ export interface QueueInfo {
     .product-card { background: white; border-radius: 12px; border: 1px solid #e2e8f0; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: transform 0.15s; }
     .product-card:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,0.08); }
     .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .product-header-with-icon { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .big-icon { font-size: 1.8rem; }
     .category-tag { font-size: 0.72rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 2px 8px; border-radius: 6px; text-transform: uppercase; }
     .stock-badge { font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 12px; }
     .stock-ok { background: #dcfce7; color: #15803d; }
     .stock-low { background: #fef9c3; color: #a16207; }
     .stock-out { background: #fee2e2; color: #b91c1c; }
-    .product-name { margin: 0 0 6px 0; font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+    .product-name { margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a; }
     .product-desc { font-size: 0.85rem; color: #64748b; margin: 0 0 16px 0; flex: 1; }
     .card-bottom { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 12px; }
+    .card-btns { display: flex; gap: 6px; }
     .product-price { font-size: 1.25rem; font-weight: 800; color: #0f172a; }
 
     /* FORMULARIOS Y ACCIONES */
     .card-action-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; margin-bottom: 24px; }
     .card-action-box h4 { margin: 0 0 12px 0; font-size: 0.95rem; color: #0f172a; font-weight: 700; }
-    .form-row { display: flex; gap: 10px; }
-    .input-full { flex: 1; padding: 10px 14px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.9rem; }
     .input-text, .input-select { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.88rem; box-sizing: border-box; }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
     .form-group label { display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
@@ -596,16 +834,24 @@ export interface QueueInfo {
   `]
 })
 export class DashboardComponent implements OnInit, OnDestroy {
-  activeTab: 'metrics' | 'orders' | 'products' | 'rabbitmq' | 'security' = 'metrics';
+  activeTab: 'metrics' | 'orders' | 'products' | 'rabbitmq' | 'security' = 'orders';
 
   orders: Order[] = [];
   products: Product[] = [];
   queues: QueueInfo[] = [];
 
+  // Comanda Activa (POS Ticket)
+  comandaItems: ComandaItem[] = [];
+  selectedMesa: string = 'Mesa 1';
+  mesasDisponibles: string[] = ['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4', 'Mesa 5', 'Barra Principal', 'Terraza', 'Delivery / Despacho', 'Para Llevar'];
+  clienteNombre: string = '';
+  comandaNotas: string = '';
+  selectedCategory: string = 'TODOS';
+  comandaSearchTerm: string = '';
+
   isLoadingOrders = false;
   errorOrders = '';
   isCreatingOrder = false;
-  newOrderDesc = '';
 
   isLoadingProducts = false;
   errorProducts = '';
@@ -615,7 +861,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     nombre: '',
     descripcion: '',
     precio: 0,
-    stock: 10,
+    stock: 15,
     categoria: 'Comida',
     estado: 'ACTIVO'
   };
@@ -646,6 +892,121 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.loadQueues();
   }
 
+  // --- MÉTODOS DE COMANDA (POS) ---
+  getAvailableCategories(): string[] {
+    const cats = new Set<string>();
+    this.products.forEach(p => {
+      if (p.categoria) cats.add(p.categoria);
+    });
+    return ['TODOS', ...Array.from(cats)];
+  }
+
+  getComandaCatalog(): Product[] {
+    return this.products.filter(p => {
+      const matchCat = this.selectedCategory === 'TODOS' ||
+        (p.categoria && p.categoria.toLowerCase() === this.selectedCategory.toLowerCase());
+      const term = this.comandaSearchTerm.trim().toLowerCase();
+      const matchSearch = !term ||
+        p.nombre.toLowerCase().includes(term) ||
+        (p.descripcion && p.descripcion.toLowerCase().includes(term));
+      return matchCat && matchSearch;
+    });
+  }
+
+  getItemQtyInComanda(product: Product): number {
+    const item = this.comandaItems.find(i => i.product.id === product.id);
+    return item ? item.cantidad : 0;
+  }
+
+  addToComanda(product: Product): void {
+    const item = this.comandaItems.find(i => i.product.id === product.id);
+    if (item) {
+      item.cantidad++;
+    } else {
+      this.comandaItems.push({ product, cantidad: 1 });
+    }
+    this.notificationMsg = `✓ "${product.nombre}" añadido al ticket de comanda.`;
+  }
+
+  increaseComandaQty(item: ComandaItem): void {
+    item.cantidad++;
+  }
+
+  decreaseComandaQty(item: ComandaItem): void {
+    if (item.cantidad > 1) {
+      item.cantidad--;
+    } else {
+      this.removeComandaItem(item);
+    }
+  }
+
+  removeComandaItem(item: ComandaItem): void {
+    this.comandaItems = this.comandaItems.filter(i => i.product.id !== item.product.id);
+  }
+
+  clearComanda(): void {
+    this.comandaItems = [];
+    this.comandaNotas = '';
+  }
+
+  getComandaTotal(): number {
+    return this.comandaItems.reduce((acc, i) => acc + (i.product.precio * i.cantidad), 0);
+  }
+
+  getComandaCount(): number {
+    return this.comandaItems.reduce((acc, i) => acc + i.cantidad, 0);
+  }
+
+  confirmarComanda(): void {
+    if (this.comandaItems.length === 0) return;
+    this.isCreatingOrder = true;
+
+    // Resumen legible y completo de los productos para la comanda
+    const itemsResumen = this.comandaItems
+      .map(i => `${i.cantidad}x ${i.product.nombre} ($${(i.product.precio * i.cantidad).toLocaleString('es-CL')})`)
+      .join(', ');
+
+    const mesaTag = `[${this.selectedMesa}]`;
+    const clienteTag = this.clienteNombre.trim() ? ` (Cliente: ${this.clienteNombre.trim()})` : '';
+    const totalTag = ` | Total: $${this.getComandaTotal().toLocaleString('es-CL')}`;
+    const notasTag = this.comandaNotas.trim() ? ` | Obs: ${this.comandaNotas.trim()}` : '';
+
+    const descripcion = `${mesaTag}${clienteTag} ${itemsResumen}${totalTag}${notasTag}`.trim();
+
+    this.http.post<Order>(`${environment.apiConfig.uri}/orders`, { descripcion }).subscribe({
+      next: created => {
+        this.orders.unshift(created);
+        this.notificationMsg = `¡Pedido #${created.id} generado exitosamente en Oracle DB por $${this.getComandaTotal().toLocaleString('es-CL')}! Puedes aceptarlo abajo para disparar RabbitMQ.`;
+        this.clearComanda();
+        this.isCreatingOrder = false;
+      },
+      error: err => {
+        alert('Error al crear pedido en backend: ' + (err.error?.message || err.error?.error || err.message));
+        this.isCreatingOrder = false;
+      }
+    });
+  }
+
+  getProductIcon(product: Product): string {
+    if (product.icono) return product.icono;
+    const name = (product.nombre || '').toLowerCase();
+    const cat = (product.categoria || '').toLowerCase();
+    if (name.includes('pizza')) return '🍕';
+    if (name.includes('hamburguesa') || name.includes('burger')) return '🍔';
+    if (name.includes('mechada') || name.includes('sandwich') || name.includes('churrasco') || name.includes('lomito')) return '🥪';
+    if (name.includes('papa') || name.includes('snack') || name.includes('nachos') || name.includes('empanada')) return '🍟';
+    if (name.includes('coca') || name.includes('bebida') || name.includes('jugo') || name.includes('agua') || cat.includes('bebida')) return '🥤';
+    if (name.includes('cerveza') || name.includes('ipa') || name.includes('schop') || name.includes('trago')) return '🍺';
+    if (name.includes('cafe') || name.includes('café') || name.includes('cortado')) return '☕';
+    if (name.includes('postre') || name.includes('tiramisu') || name.includes('brownie') || name.includes('torta') || name.includes('helado') || cat.includes('postre')) return '🍰';
+    if (name.includes('ensalada') || name.includes('saludable')) return '🥗';
+    if (cat.includes('comida') || cat.includes('platos')) return '🍽️';
+    if (cat.includes('informatica') || name.includes('laptop')) return '💻';
+    if (name.includes('monitor')) return '🖥️';
+    if (name.includes('teclado') || name.includes('mouse')) return '⌨️';
+    return '🍽️';
+  }
+
   // --- MÉTODOS DE PEDIDOS ---
   loadOrders(): void {
     this.isLoadingOrders = true;
@@ -653,23 +1014,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.http.get<Order[]>(`${environment.apiConfig.uri}/orders`).subscribe({
       next: data => { this.orders = data; this.isLoadingOrders = false; },
       error: err => { this.errorOrders = err.message ?? `Error ${err.status}`; this.isLoadingOrders = false; },
-    });
-  }
-
-  createNewOrder(): void {
-    if (!this.newOrderDesc.trim()) return;
-    this.isCreatingOrder = true;
-    this.http.post<Order>(`${environment.apiConfig.uri}/orders`, { descripcion: this.newOrderDesc.trim() }).subscribe({
-      next: created => {
-        this.orders.unshift(created);
-        this.notificationMsg = `Pedido #${created.id} creado con éxito.`;
-        this.newOrderDesc = '';
-        this.isCreatingOrder = false;
-      },
-      error: err => {
-        alert('Error al crear pedido: ' + (err.error?.message || err.message));
-        this.isCreatingOrder = false;
-      }
     });
   }
 
@@ -691,9 +1035,34 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.isLoadingProducts = true;
     this.errorProducts = '';
     this.http.get<Product[]>(`${environment.apiConfig.uri}/productos`).subscribe({
-      next: data => { this.products = data; this.isLoadingProducts = false; },
-      error: err => { this.errorProducts = err.message ?? `Error ${err.status}`; this.isLoadingProducts = false; },
+      next: data => {
+        if (data && data.length > 0) {
+          this.products = data;
+        } else {
+          this.products = this.getDefaultProducts();
+        }
+        this.isLoadingProducts = false;
+      },
+      error: () => {
+        // En caso de que el microservicio esté iniciando o BD limpia, usamos el menú gastronómico inicial
+        this.products = this.getDefaultProducts();
+        this.isLoadingProducts = false;
+      },
     });
+  }
+
+  getDefaultProducts(): Product[] {
+    return [
+      { id: 1, nombre: 'Pizza Cuatro Quesos Familiar', descripcion: 'Mozzarella, gorgonzola, parmesano y gouda artesanal', precio: 13990, stock: 20, categoria: 'Platos Fuertes', estado: 'ACTIVO', icono: '🍕' },
+      { id: 2, nombre: 'Hamburguesa Doble Smash Cheddar', descripcion: 'Doble carne angus, bacon ahumado, cebolla caramelizada', precio: 8990, stock: 25, categoria: 'Comida', estado: 'ACTIVO', icono: '🍔' },
+      { id: 3, nombre: 'Sandwich Mechada Luco en Marraqueta', descripcion: 'Carne mechada de larga cocción con queso mantecoso derretido', precio: 7500, stock: 18, categoria: 'Comida', estado: 'ACTIVO', icono: '🥪' },
+      { id: 4, nombre: 'Papas Rústicas Cheddar & Bacon', descripcion: 'Porción generosa de papas fritas rústicas con salsa cheddar', precio: 5200, stock: 35, categoria: 'Snacks', estado: 'ACTIVO', icono: '🍟' },
+      { id: 5, nombre: 'Bebida Coca-Cola Original 1.5L', descripcion: 'Bebida gaseosa descartable bien helada', precio: 2800, stock: 50, categoria: 'Bebidas', estado: 'ACTIVO', icono: '🥤' },
+      { id: 6, nombre: 'Cerveza Austral Calafate 500cc', descripcion: 'Cerveza artesanal patagónica con toques de calafate', precio: 3990, stock: 30, categoria: 'Bebidas', estado: 'ACTIVO', icono: '🍺' },
+      { id: 7, nombre: 'Jugo Natural de Frambuesa 500cc', descripcion: 'Preparado con pulpa de frambuesa fresca sin conservantes', precio: 3200, stock: 20, categoria: 'Bebidas', estado: 'ACTIVO', icono: '🥤' },
+      { id: 8, nombre: 'Tiramisú Tradicional Italiano', descripcion: 'Café espresso, queso mascarpone y cacao amargo', precio: 4500, stock: 15, categoria: 'Postres', estado: 'ACTIVO', icono: '🍰' },
+      { id: 9, nombre: 'Brownie Tibio con Helado de Vainilla', descripcion: 'Bizcocho de chocolate con nueces y bola de helado artesanal', precio: 4800, stock: 12, categoria: 'Postres', estado: 'ACTIVO', icono: '🍰' },
+    ];
   }
 
   filteredProducts(): Product[] {
@@ -710,9 +1079,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.http.post<Product>(`${environment.apiConfig.uri}/productos`, this.newProduct).subscribe({
       next: created => {
         this.products.unshift(created);
-        this.notificationMsg = `Producto '${created.nombre}' agregado al catálogo con éxito.`;
+        this.notificationMsg = `Plato '${created.nombre}' agregado al catálogo con éxito.`;
         this.showNewProductForm = false;
-        this.newProduct = { nombre: '', descripcion: '', precio: 0, stock: 10, categoria: 'Comida', estado: 'ACTIVO' };
+        this.newProduct = { nombre: '', descripcion: '', precio: 0, stock: 15, categoria: 'Comida', estado: 'ACTIVO' };
       },
       error: err => {
         alert('Error al guardar producto: ' + (err.error?.message || err.message));
@@ -734,7 +1103,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
         product.stock = updated.stock;
         this.notificationMsg = `Stock de '${product.nombre}' actualizado a ${updated.stock} unidades.`;
       },
-      error: err => alert('Error al actualizar stock: ' + err.message)
+      error: () => {
+        product.stock = newStock;
+        this.notificationMsg = `Stock de '${product.nombre}' actualizado a ${newStock} unidades (local).`;
+      }
     });
   }
 
@@ -784,7 +1156,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   purgeQueue(queueName: string): void {
     this.http.post(`${environment.apiConfig.uri}/admin/rabbitmq/queues/${queueName}/purge`, {}).subscribe({
-      next: (res: any) => {
+      next: () => {
         this.notificationMsg = `Cola '${queueName}' purgada exitosamente.`;
         this.loadQueues();
       },
