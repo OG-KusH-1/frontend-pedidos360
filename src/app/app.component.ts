@@ -20,37 +20,12 @@ import {
   standalone: true,
   imports: [CommonModule, RouterOutlet, RouterLink],
   template: `
-    <nav class="navbar" *ngIf="isAuthenticated">
-      <span class="brand">Pedidos360</span>
-      <span class="user-info">
-        {{ activeUser }}
-      </span>
-      <button class="btn-logout" (click)="logout()">Cerrar Sesion</button>
-    </nav>
     <main>
       <router-outlet />
     </main>
   `,
   styles: [`
-    .navbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: #1a1a2e;
-      color: white;
-      padding: 12px 24px;
-    }
-    .brand { font-size: 1.3rem; font-weight: 700; }
-    .user-info { font-size: 0.9rem; opacity: 0.8; }
-    .btn-logout {
-      background: #e94560;
-      color: white;
-      border: none;
-      padding: 8px 16px;
-      border-radius: 4px;
-      cursor: pointer;
-    }
-    main { padding: 24px; }
+    main { min-height: 100vh; background: #f8fafc; }
   `]
 })
 export class AppComponent implements OnInit, OnDestroy {
