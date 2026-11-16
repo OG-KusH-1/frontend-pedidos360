@@ -38,6 +38,22 @@ export interface QueueInfo {
   status: string;
 }
 
+export interface KafkaTopicInfo {
+  name: string;
+  partitions: number;
+  replicationFactor: number;
+  retentionMs: string;
+  cleanupPolicy: string;
+}
+
+export interface KafkaConsumerGroupInfo {
+  groupId: string;
+  state: string;
+  membersCount: number;
+  coordinator: string;
+  topics: string[];
+}
+
 @Component({
   selector: 'app-dashboard',
   standalone: true,
@@ -83,6 +99,9 @@ export interface QueueInfo {
         </button>
         <button class="tab-btn tab-btn-highlight" [class.active]="activeTab === 'rabbitmq'" (click)="activeTab = 'rabbitmq'">
           🐰 Consola RabbitMQ & DLQ
+        </button>
+        <button class="tab-btn tab-btn-kafka" [class.active]="activeTab === 'kafka'" (click)="activeTab = 'kafka'; loadKafkaData()">
+          ⚡ Kafka Streaming & Analítica
         </button>
         <button class="tab-btn" [class.active]="activeTab === 'security'" (click)="activeTab = 'security'">
           🛡️ Auditoría JWT
@@ -608,7 +627,201 @@ export interface QueueInfo {
       </section>
 
       <!-- =================================================================== -->
-      <!-- PESTAÑA 5: SEGURIDAD & AUDITORÍA JWT                                -->
+      <!-- PESTAÑA 5: APACHE KAFKA STREAMING & ANALÍTICA (EP3)                 -->
+      <!-- =================================================================== -->
+      <section *ngIf="activeTab === 'kafka'" class="tab-content animate-fade">
+        <div class="section-title">
+          <h2>Streaming & Analítica en Tiempo Real (Apache Kafka)</h2>
+          <p>Arquitectura orientada a eventos con 2 Brokers + Zookeeper, Tópicos particionados, Consumer Groups, DLT y Admin REST API.</p>
+        </div>
+
+        <!-- KPIs EN TIEMPO REAL DE STREAMING -->
+        <div class="kpi-grid">
+          <div class="kpi-card card-blue">
+            <div class="kpi-icon">⚡</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Eventos de Órdenes</span>
+              <strong class="kpi-value">{{ kafkaAnalytics?.totalOrderEventsProcessed || 0 }}</strong>
+              <small class="kpi-detail">Tópico pedidos360.orders.events</small>
+            </div>
+          </div>
+
+          <div class="kpi-card card-green">
+            <div class="kpi-icon">📈</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Métricas Streaming</span>
+              <strong class="kpi-value">{{ kafkaAnalytics?.totalMetricEventsProcessed || 0 }}</strong>
+              <small class="kpi-detail">Tópico pedidos360.analytics.metrics</small>
+            </div>
+          </div>
+
+          <div class="kpi-card card-amber">
+            <div class="kpi-icon">👥</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Consumer Groups</span>
+              <strong class="kpi-value">{{ kafkaConsumerGroups.length }}</strong>
+              <small class="kpi-detail">Procesamiento paralelo & fan-out</small>
+            </div>
+          </div>
+
+          <div class="kpi-card card-purple">
+            <div class="kpi-icon">🚨</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Eventos en DLT</span>
+              <strong class="kpi-value">{{ kafkaAnalytics?.totalDltEvents || 0 }}</strong>
+              <small class="kpi-detail">pedidos360.orders.events.dlt</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- ADMINISTRACIÓN DE TÓPICOS KAFKA -->
+        <div class="business-panel kafka-special-panel">
+          <div class="panel-header">
+            <div>
+              <h3>📡 Tópicos Kafka (Particiones, Réplicas, Retención & Cleanup)</h3>
+              <small style="color: #64748b;">Gestionado vía Kafka AdminClient API (/api/admin/kafka/topics)</small>
+            </div>
+            <button class="btn-sm btn-outline" (click)="loadKafkaData()" [disabled]="isLoadingKafka">
+              {{ isLoadingKafka ? 'Actualizando...' : 'Refrescar Kafka' }}
+            </button>
+          </div>
+
+          <div *ngIf="errorKafka" class="alert-error" style="margin: 14px;">
+            <strong>Aviso Clúster Kafka:</strong> {{ errorKafka }}
+          </div>
+
+          <table class="styled-table" *ngIf="kafkaTopics.length > 0">
+            <thead>
+              <tr>
+                <th>Nombre del Tópico</th>
+                <th>Particiones</th>
+                <th>Réplicas</th>
+                <th>Retención (ms)</th>
+                <th>Cleanup Policy</th>
+                <th>Acciones Admin</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let t of kafkaTopics">
+                <td><strong class="font-mono">{{ t.name }}</strong></td>
+                <td><span class="badge badge-en_proceso">{{ t.partitions }} part.</span></td>
+                <td><span class="badge badge-completado">RF: {{ t.replicationFactor }}</span></td>
+                <td class="font-mono">{{ t.retentionMs }}</td>
+                <td><span class="badge badge-default">{{ t.cleanupPolicy }}</span></td>
+                <td style="display: flex; gap: 6px;">
+                  <button class="btn-sm btn-outline" (click)="updateKafkaTopicRetention(t.name)">
+                    ⏱️ Ajustar Retención
+                  </button>
+                  <button class="btn-sm btn-danger-outline" (click)="deleteKafkaTopic(t.name)"
+                          [disabled]="t.name.startsWith('pedidos360.')">
+                    Eliminar
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- CREAR TÓPICO + LABORATORIO DE STREAMING Y ERRORES DLT -->
+        <div class="demo-grid">
+          <div class="demo-card">
+            <h4>➕ Crear Nuevo Tópico Kafka (Admin API)</h4>
+            <p class="demo-desc">Crea un tópico con particiones, factor de replicación, retención y <code class="code">cleanup.policy</code> personalizados.</p>
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Nombre del Tópico:</label>
+                <input type="text" [(ngModel)]="newKafkaTopic.name" placeholder="ej: pedidos360.audit.custom" class="input-text" />
+              </div>
+              <div class="form-group">
+                <label>Particiones / Réplicas:</label>
+                <div style="display: flex; gap: 6px;">
+                  <input type="number" [(ngModel)]="newKafkaTopic.partitions" min="1" class="input-text" title="Particiones" />
+                  <input type="number" [(ngModel)]="newKafkaTopic.replicationFactor" min="1" max="2" class="input-text" title="Factor Replicación" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Retención (ms):</label>
+                <input type="text" [(ngModel)]="newKafkaTopic.retentionMs" class="input-text" />
+              </div>
+              <div class="form-group">
+                <label>Cleanup Policy:</label>
+                <select [(ngModel)]="newKafkaTopic.cleanupPolicy" class="input-select">
+                  <option value="delete">delete</option>
+                  <option value="compact">compact</option>
+                  <option value="compact,delete">compact,delete</option>
+                </select>
+              </div>
+            </div>
+            <button class="btn-primary btn-full" style="margin-top: 12px;"
+                    (click)="createKafkaTopic()"
+                    [disabled]="!newKafkaTopic.name.trim()">
+              ➕ Crear Tópico vía AdminClient
+            </button>
+          </div>
+
+          <div class="demo-card">
+            <h4>🧪 Laboratorio Streaming, Reintentos & DLT</h4>
+            <p class="demo-desc">Prueba el flujo de eventos tipados (<code class="code">OrderStreamEventDTO</code>) o simula un fallo para evidenciar los reintentos y el envío al <code class="code">.dlt</code>.</p>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 18px;">
+              <button class="btn-success btn-full" (click)="simulateKafkaEvent(false)" [disabled]="isSimulatingKafka">
+                ⚡ Emitir Evento de Streaming Válido
+              </button>
+              <button class="btn-danger btn-full" (click)="simulateKafkaEvent(true)" [disabled]="isSimulatingKafka">
+                🚨 Simular Payload Defectuoso (Reintentos → DLT)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONSUMER GROUPS INSPECTOR & EVENTOS RECIENTES -->
+        <div class="demo-grid" style="margin-top: 20px;">
+          <div class="business-panel" style="margin-bottom: 0;">
+            <div class="panel-header">
+              <h3>👥 Consumer Groups Activos</h3>
+            </div>
+            <table class="styled-table" *ngIf="kafkaConsumerGroups.length > 0">
+              <thead>
+                <tr><th>Group ID</th><th>Estado</th><th>Miembros</th><th>Particiones Asignadas</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let cg of kafkaConsumerGroups">
+                  <td><strong class="font-mono">{{ cg.groupId }}</strong></td>
+                  <td><span class="badge badge-completado">{{ cg.state }}</span></td>
+                  <td>{{ cg.membersCount }}</td>
+                  <td style="font-size: 0.78rem;" class="font-mono">{{ cg.topics.join(', ') || 'Sin asignaciones' }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div *ngIf="kafkaConsumerGroups.length === 0" class="empty-state">
+              <p>No hay Consumer Groups activos detectados.</p>
+            </div>
+          </div>
+
+          <div class="business-panel" style="margin-bottom: 0;">
+            <div class="panel-header">
+              <h3>📜 Últimos Eventos Consumidos en Streaming</h3>
+            </div>
+            <div style="max-height: 260px; overflow-y: auto; padding: 12px;">
+              <div *ngFor="let ev of (kafkaAnalytics?.recentEvents || [])"
+                   style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 0.82rem;">
+                <div style="display: flex; justify-content: space-between;">
+                  <span class="badge" [ngClass]="ev.eventType === 'DLT_CAPTURED' ? 'badge-cancelado' : 'badge-en_proceso'">
+                    {{ ev.eventType }}
+                  </span>
+                  <span class="font-mono text-muted">P{{ ev.partition }} | Offset {{ ev.offset }}</span>
+                </div>
+                <div style="margin-top: 4px; color: #334155;">{{ ev.summary }}</div>
+              </div>
+              <div *ngIf="!(kafkaAnalytics?.recentEvents?.length)" class="empty-state">
+                <p>Aún no se registran eventos de streaming en esta sesión.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- PESTAÑA 6: SEGURIDAD & AUDITORÍA JWT                                -->
       <!-- =================================================================== -->
       <section *ngIf="activeTab === 'security'" class="tab-content animate-fade">
         <div class="section-title">
@@ -813,8 +1026,10 @@ export interface QueueInfo {
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
     .form-group label { display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
 
-    /* RABBITMQ SPECIAL PANEL */
+    /* RABBITMQ & KAFKA SPECIAL PANELS */
     .mq-special-panel { border-left: 4px solid #f97316; }
+    .kafka-special-panel { border-left: 4px solid #7c3aed; }
+    .tab-btn-kafka.active { color: #7c3aed; border-bottom-color: #7c3aed; }
     .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
     @media (max-width: 768px) { .demo-grid { grid-template-columns: 1fr; } }
     .demo-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
@@ -834,7 +1049,7 @@ export interface QueueInfo {
   `]
 })
 export class DashboardComponent implements OnInit, OnDestroy {
-  activeTab: 'metrics' | 'orders' | 'products' | 'rabbitmq' | 'security' = 'orders';
+  activeTab: 'metrics' | 'orders' | 'products' | 'rabbitmq' | 'kafka' | 'security' = 'orders';
 
   orders: Order[] = [];
   products: Product[] = [];
@@ -873,6 +1088,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
   selectedDlqTask = 'email';
   isSendingDlq = false;
   newQueueName = '';
+
+  // Estado Kafka Streaming & Analítica (EP3)
+  kafkaTopics: KafkaTopicInfo[] = [];
+  kafkaConsumerGroups: KafkaConsumerGroupInfo[] = [];
+  kafkaAnalytics: any = null;
+  isLoadingKafka = false;
+  errorKafka = '';
+  isSimulatingKafka = false;
+  newKafkaTopic = {
+    name: '',
+    partitions: 3,
+    replicationFactor: 2,
+    retentionMs: '604800000',
+    cleanupPolicy: 'delete'
+  };
 
   user: AuthUser | null = null;
   private destroy$ = new Subject<void>();
@@ -1161,6 +1391,82 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.loadQueues();
       },
       error: err => alert('Error al purgar cola: ' + err.message)
+    });
+  }
+
+  // --- MÉTODOS DE APACHE KAFKA & ANALÍTICA ---
+  loadKafkaData(): void {
+    this.isLoadingKafka = true;
+    this.errorKafka = '';
+
+    this.http.get<KafkaTopicInfo[]>(`${environment.apiConfig.uri}/admin/kafka/topics`).subscribe({
+      next: data => { this.kafkaTopics = data; this.isLoadingKafka = false; },
+      error: err => { this.errorKafka = err.error?.error || err.message || 'Error conectando a Kafka'; this.isLoadingKafka = false; }
+    });
+
+    this.http.get<KafkaConsumerGroupInfo[]>(`${environment.apiConfig.uri}/admin/kafka/consumer-groups`).subscribe({
+      next: data => { this.kafkaConsumerGroups = data; },
+      error: () => {}
+    });
+
+    this.http.get<any>(`${environment.apiConfig.uri}/admin/kafka/analytics`).subscribe({
+      next: data => { this.kafkaAnalytics = data; },
+      error: () => {}
+    });
+  }
+
+  createKafkaTopic(): void {
+    if (!this.newKafkaTopic.name.trim()) return;
+    this.http.post(`${environment.apiConfig.uri}/admin/kafka/topics`, this.newKafkaTopic).subscribe({
+      next: () => {
+        this.notificationMsg = `Tópico Kafka '${this.newKafkaTopic.name}' creado vía AdminClient.`;
+        this.newKafkaTopic.name = '';
+        this.loadKafkaData();
+      },
+      error: err => alert('Error al crear tópico: ' + (err.error?.error || err.message))
+    });
+  }
+
+  updateKafkaTopicRetention(topicName: string): void {
+    const newRetention = prompt(`Nuevo retention.ms para '${topicName}' (ej: 86400000 = 24h, 604800000 = 7d):`, '86400000');
+    if (!newRetention) return;
+    this.http.put(`${environment.apiConfig.uri}/admin/kafka/topics/${topicName}/config`, {
+      retentionMs: newRetention
+    }).subscribe({
+      next: () => {
+        this.notificationMsg = `Retención de '${topicName}' actualizada a ${newRetention} ms.`;
+        this.loadKafkaData();
+      },
+      error: err => alert('Error al actualizar configuración: ' + (err.error?.error || err.message))
+    });
+  }
+
+  deleteKafkaTopic(topicName: string): void {
+    if (!confirm(`¿Seguro que deseas eliminar el tópico '${topicName}'?`)) return;
+    this.http.delete(`${environment.apiConfig.uri}/admin/kafka/topics/${topicName}`).subscribe({
+      next: () => {
+        this.notificationMsg = `Tópico '${topicName}' eliminado.`;
+        this.loadKafkaData();
+      },
+      error: err => alert('Error al eliminar tópico: ' + (err.error?.error || err.message))
+    });
+  }
+
+  simulateKafkaEvent(simulateError: boolean): void {
+    this.isSimulatingKafka = true;
+    this.http.post(`${environment.apiConfig.uri}/admin/kafka/simulate`, {
+      simulateError,
+      orderId: Math.floor(Math.random() * 900) + 100
+    }).subscribe({
+      next: (res: any) => {
+        this.notificationMsg = res.message;
+        this.isSimulatingKafka = false;
+        setTimeout(() => this.loadKafkaData(), 1500);
+      },
+      error: err => {
+        alert('Error simulando evento Kafka: ' + (err.error?.error || err.message));
+        this.isSimulatingKafka = false;
+      }
     });
   }
 
