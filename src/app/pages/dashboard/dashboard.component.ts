@@ -43,6 +43,7 @@ export interface KafkaTopicInfo {
   partitions: number;
   replicationFactor: number;
   retentionMs: string;
+  retentionBytes?: string;
   cleanupPolicy: string;
 }
 
@@ -52,6 +53,7 @@ export interface KafkaConsumerGroupInfo {
   membersCount: number;
   coordinator: string;
   topics: string[];
+  totalLag?: number;
 }
 
 @Component({
@@ -632,7 +634,7 @@ export interface KafkaConsumerGroupInfo {
       <section *ngIf="activeTab === 'kafka'" class="tab-content animate-fade">
         <div class="section-title">
           <h2>Streaming & Analítica en Tiempo Real (Apache Kafka)</h2>
-          <p>Arquitectura orientada a eventos con 2 Brokers + Zookeeper, Tópicos particionados, Consumer Groups, DLT y Admin REST API.</p>
+          <p>Arquitectura orientada a eventos con 3 Brokers + 3 Zookeepers (RF=3), Tópicos particionados, Consumer Groups, Kafka Streams, DLT y Admin REST API.</p>
         </div>
 
         <!-- KPIs EN TIEMPO REAL DE STREAMING -->
@@ -643,6 +645,7 @@ export interface KafkaConsumerGroupInfo {
               <span class="kpi-label">Eventos de Órdenes</span>
               <strong class="kpi-value">{{ kafkaAnalytics?.totalOrderEventsProcessed || 0 }}</strong>
               <small class="kpi-detail">Tópico pedidos360.orders.events</small>
+              <small class="kpi-detail">Duplicados ignorados por idempotencia: {{ kafkaAnalytics?.totalDuplicatesIgnored || 0 }}</small>
             </div>
           </div>
 
@@ -696,7 +699,7 @@ export interface KafkaConsumerGroupInfo {
                 <th>Nombre del Tópico</th>
                 <th>Particiones</th>
                 <th>Réplicas</th>
-                <th>Retención (ms)</th>
+                <th>Retención (Tiempo / Bytes)</th>
                 <th>Cleanup Policy</th>
                 <th>Acciones Admin</th>
               </tr>
@@ -706,7 +709,10 @@ export interface KafkaConsumerGroupInfo {
                 <td><strong class="font-mono">{{ t.name }}</strong></td>
                 <td><span class="badge badge-en_proceso">{{ t.partitions }} part.</span></td>
                 <td><span class="badge badge-completado">RF: {{ t.replicationFactor }}</span></td>
-                <td class="font-mono">{{ t.retentionMs }}</td>
+                <td class="font-mono">
+                  <div>{{ t.retentionMs }} ms</div>
+                  <small class="text-muted">{{ t.retentionBytes ?? 'Sin límite' }} bytes</small>
+                </td>
                 <td><span class="badge badge-default">{{ t.cleanupPolicy }}</span></td>
                 <td style="display: flex; gap: 6px;">
                   <button class="btn-sm btn-outline" (click)="updateKafkaTopicRetention(t.name)">
@@ -736,12 +742,16 @@ export interface KafkaConsumerGroupInfo {
                 <label>Particiones / Réplicas:</label>
                 <div style="display: flex; gap: 6px;">
                   <input type="number" [(ngModel)]="newKafkaTopic.partitions" min="1" class="input-text" title="Particiones" />
-                  <input type="number" [(ngModel)]="newKafkaTopic.replicationFactor" min="1" max="2" class="input-text" title="Factor Replicación" />
+                  <input type="number" [(ngModel)]="newKafkaTopic.replicationFactor" min="1" max="3" class="input-text" title="Factor Replicación" />
                 </div>
               </div>
               <div class="form-group">
                 <label>Retención (ms):</label>
                 <input type="text" [(ngModel)]="newKafkaTopic.retentionMs" class="input-text" />
+              </div>
+              <div class="form-group">
+                <label>Retención (bytes, opcional):</label>
+                <input type="text" [(ngModel)]="newKafkaTopic.retentionBytes" placeholder="52428800" class="input-text" />
               </div>
               <div class="form-group">
                 <label>Cleanup Policy:</label>
@@ -769,6 +779,12 @@ export interface KafkaConsumerGroupInfo {
               <button class="btn-danger btn-full" (click)="simulateKafkaEvent(true)" [disabled]="isSimulatingKafka">
                 🚨 Simular Payload Defectuoso (Reintentos → DLT)
               </button>
+              <button class="btn-primary btn-full" (click)="runKafkaLoadTest()" [disabled]="isSimulatingKafka">
+                🚀 Prueba de Carga (500 eventos)
+              </button>
+              <button class="btn-outline btn-full" (click)="reprocessKafkaDlt()" [disabled]="isSimulatingKafka">
+                ♻️ Reprocesar Mensajes DLT
+              </button>
             </div>
           </div>
         </div>
@@ -781,13 +797,18 @@ export interface KafkaConsumerGroupInfo {
             </div>
             <table class="styled-table" *ngIf="kafkaConsumerGroups.length > 0">
               <thead>
-                <tr><th>Group ID</th><th>Estado</th><th>Miembros</th><th>Particiones Asignadas</th></tr>
+                <tr><th>Group ID</th><th>Estado</th><th>Miembros</th><th>Lag</th><th>Particiones Asignadas</th></tr>
               </thead>
               <tbody>
                 <tr *ngFor="let cg of kafkaConsumerGroups">
                   <td><strong class="font-mono">{{ cg.groupId }}</strong></td>
                   <td><span class="badge badge-completado">{{ cg.state }}</span></td>
                   <td>{{ cg.membersCount }}</td>
+                  <td>
+                    <span class="badge" [ngClass]="(cg.totalLag ?? 0) > 0 ? 'badge-pendiente' : 'badge-completado'">
+                      {{ cg.totalLag ?? 0 }}
+                    </span>
+                  </td>
                   <td style="font-size: 0.78rem;" class="font-mono">{{ cg.topics.join(', ') || 'Sin asignaciones' }}</td>
                 </tr>
               </tbody>
@@ -1099,8 +1120,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   newKafkaTopic = {
     name: '',
     partitions: 3,
-    replicationFactor: 2,
+    replicationFactor: 3,
     retentionMs: '604800000',
+    retentionBytes: '52428800',
     cleanupPolicy: 'delete'
   };
 
@@ -1417,7 +1439,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   createKafkaTopic(): void {
     if (!this.newKafkaTopic.name.trim()) return;
-    this.http.post(`${environment.apiConfig.uri}/admin/kafka/topics`, this.newKafkaTopic).subscribe({
+    const payload = {
+      name: this.newKafkaTopic.name,
+      partitions: this.newKafkaTopic.partitions,
+      replicationFactor: this.newKafkaTopic.replicationFactor,
+      retentionMs: this.newKafkaTopic.retentionMs,
+      cleanupPolicy: this.newKafkaTopic.cleanupPolicy,
+      ...(this.newKafkaTopic.retentionBytes?.trim() ? { retentionBytes: this.newKafkaTopic.retentionBytes.trim() } : {})
+    };
+    this.http.post(`${environment.apiConfig.uri}/admin/kafka/topics`, payload).subscribe({
       next: () => {
         this.notificationMsg = `Tópico Kafka '${this.newKafkaTopic.name}' creado vía AdminClient.`;
         this.newKafkaTopic.name = '';
@@ -1430,11 +1460,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
   updateKafkaTopicRetention(topicName: string): void {
     const newRetention = prompt(`Nuevo retention.ms para '${topicName}' (ej: 86400000 = 24h, 604800000 = 7d):`, '86400000');
     if (!newRetention) return;
-    this.http.put(`${environment.apiConfig.uri}/admin/kafka/topics/${topicName}/config`, {
-      retentionMs: newRetention
-    }).subscribe({
+    const newRetentionBytes = prompt(`Nuevo retention.bytes para '${topicName}' (opcional, ej: 52428800 = 50MB; Cancelar/vacío para mantener actual):`, '52428800');
+    const payload: { retentionMs: string; retentionBytes?: string } = { retentionMs: newRetention };
+    if (newRetentionBytes && newRetentionBytes.trim()) {
+      payload.retentionBytes = newRetentionBytes.trim();
+    }
+    this.http.put(`${environment.apiConfig.uri}/admin/kafka/topics/${topicName}/config`, payload).subscribe({
       next: () => {
-        this.notificationMsg = `Retención de '${topicName}' actualizada a ${newRetention} ms.`;
+        this.notificationMsg = `Retención de '${topicName}' actualizada (${newRetention} ms${payload.retentionBytes ? `, ${payload.retentionBytes} bytes` : ''}).`;
         this.loadKafkaData();
       },
       error: err => alert('Error al actualizar configuración: ' + (err.error?.error || err.message))
@@ -1465,6 +1498,41 @@ export class DashboardComponent implements OnInit, OnDestroy {
       },
       error: err => {
         alert('Error simulando evento Kafka: ' + (err.error?.error || err.message));
+        this.isSimulatingKafka = false;
+      }
+    });
+  }
+
+  runKafkaLoadTest(): void {
+    this.isSimulatingKafka = true;
+    this.http.post(`${environment.apiConfig.uri}/admin/kafka/load-test`, {
+      count: 500,
+      fixedKey: false
+    }).subscribe({
+      next: (res: any) => {
+        const throughput = res?.throughputMsgSec ?? 'N/A';
+        const prefix = res?.message ? `${res.message} · ` : '';
+        this.notificationMsg = `${prefix}Prueba de carga (500 eventos): throughputMsgSec = ${throughput} msg/s`;
+        this.isSimulatingKafka = false;
+        setTimeout(() => this.loadKafkaData(), 1500);
+      },
+      error: err => {
+        alert('Error ejecutando prueba de carga Kafka: ' + (err.error?.error || err.message));
+        this.isSimulatingKafka = false;
+      }
+    });
+  }
+
+  reprocessKafkaDlt(): void {
+    this.isSimulatingKafka = true;
+    this.http.post(`${environment.apiConfig.uri}/admin/kafka/dlt/reprocess`, {}).subscribe({
+      next: (res: any) => {
+        this.notificationMsg = res?.message || 'Mensajes DLT reprocesados correctamente.';
+        this.isSimulatingKafka = false;
+        this.loadKafkaData();
+      },
+      error: err => {
+        alert('Error reprocesando mensajes DLT: ' + (err.error?.error || err.message));
         this.isSimulatingKafka = false;
       }
     });
