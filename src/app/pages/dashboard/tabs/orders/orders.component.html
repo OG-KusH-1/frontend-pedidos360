@@ -176,15 +176,22 @@
           <th>Detalle de la Comanda</th>
           <th style="width: 140px;">Estado</th>
           <th style="width: 280px;">Flujo Asíncrono RabbitMQ</th>
+          <th style="width: 170px;">Acciones</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let o of ordersSvc.orders">
           <td><strong>#{{ o.id }}</strong></td>
           <td>
-            <div class="order-desc-text">{{ o.descripcion }}</div>
+            <div class="order-desc-text" *ngIf="editingId !== o.id">{{ o.descripcion }}</div>
+            <input *ngIf="editingId === o.id" type="text" class="input-text" [(ngModel)]="editForm.descripcion" placeholder="Detalle de la comanda" />
           </td>
-          <td><span class="badge" [ngClass]="getOrderBadge(o.estado)">{{ o.estado }}</span></td>
+          <td>
+            <span *ngIf="editingId !== o.id" class="badge" [ngClass]="getOrderBadge(o.estado)">{{ o.estado }}</span>
+            <select *ngIf="editingId === o.id" class="input-select" [(ngModel)]="editForm.estado">
+              <option *ngFor="let st of orderStates" [value]="st">{{ st }}</option>
+            </select>
+          </td>
           <td>
             <button *ngIf="o.estado === 'CREADO' || o.estado === 'PENDIENTE'"
                     class="btn-sm btn-success btn-full"
@@ -197,6 +204,18 @@
             <span *ngIf="o.estado !== 'CREADO' && o.estado !== 'PENDIENTE' && o.estado !== 'ACEPTADO'" class="text-muted">
               {{ o.estado }}
             </span>
+          </td>
+          <td>
+            <div class="row-actions" *ngIf="editingId !== o.id">
+              <button class="btn-sm btn-outline" (click)="startEdit(o)" title="Editar pedido">✏️ Editar</button>
+              <button class="btn-sm btn-danger-outline" (click)="deleteOrder(o)" title="Eliminar pedido">🗑️ Eliminar</button>
+            </div>
+            <div class="row-actions" *ngIf="editingId === o.id">
+              <button class="btn-sm btn-success" (click)="saveEdit(o)" [disabled]="isSavingEdit || !editForm.descripcion.trim()">
+                {{ isSavingEdit ? "Guardando..." : "💾 Guardar" }}
+              </button>
+              <button class="btn-sm btn-outline" (click)="cancelEdit()" [disabled]="isSavingEdit">Cancelar</button>
+            </div>
           </td>
         </tr>
       </tbody>

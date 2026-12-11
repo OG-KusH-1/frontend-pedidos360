@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Product } from '../../../../core/models';
+import { ORDER_STATES, Order, Product } from '../../../../core/models';
 import { ComandaService } from '../../../../core/services/comanda.service';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { OrdersService } from '../../../../core/services/orders.service';
@@ -21,6 +21,12 @@ export class OrdersTabComponent {
   selectedCategory = 'TODOS';
   comandaSearchTerm = '';
   isCreatingOrder = false;
+
+  // Edicion inline de pedidos (PUT /orders/{id})
+  readonly orderStates = ORDER_STATES;
+  editingId: number | null = null;
+  editForm = { descripcion: '', estado: '' };
+  isSavingEdit = false;
 
   constructor(
     public ordersSvc: OrdersService,
@@ -64,6 +70,45 @@ export class OrdersTabComponent {
         this.notifications.error('Error al crear pedido en backend', err);
         this.isCreatingOrder = false;
       },
+    });
+  }
+
+  startEdit(order: Order): void {
+    this.editingId = order.id;
+    this.editForm = { descripcion: order.descripcion, estado: order.estado };
+  }
+
+  cancelEdit(): void {
+    this.editingId = null;
+  }
+
+  saveEdit(order: Order): void {
+    const body = { descripcion: this.editForm.descripcion.trim(), estado: this.editForm.estado };
+    if (!body.descripcion) return;
+    this.isSavingEdit = true;
+    this.ordersSvc.update(order.id, body).subscribe({
+      next: updated => {
+        order.descripcion = updated?.descripcion ?? body.descripcion;
+        order.estado = updated?.estado ?? body.estado;
+        this.notifications.info(`Pedido #${order.id} actualizado correctamente.`);
+        this.isSavingEdit = false;
+        this.editingId = null;
+      },
+      error: err => {
+        this.notifications.error(`Error al editar el pedido #${order.id}`, err);
+        this.isSavingEdit = false;
+      },
+    });
+  }
+
+  deleteOrder(order: Order): void {
+    if (!confirm(`¿Seguro que deseas eliminar el pedido #${order.id}? Esta acción no se puede deshacer.`)) return;
+    this.ordersSvc.remove(order.id).subscribe({
+      next: () => {
+        this.ordersSvc.orders = this.ordersSvc.orders.filter(o => o.id !== order.id);
+        this.notifications.info(`Pedido #${order.id} eliminado.`);
+      },
+      error: err => this.notifications.error(`Error al eliminar el pedido #${order.id}`, err),
     });
   }
 }
