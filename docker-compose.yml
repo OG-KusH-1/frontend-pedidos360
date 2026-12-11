@@ -1,0 +1,10 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pedidos360-frontend:latest
+    container_name: pedidos360-frontend
+    ports:
+      - "80:80"
+    restart: unless-stopped
