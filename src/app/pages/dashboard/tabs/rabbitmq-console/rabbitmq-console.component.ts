@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { QueueInfo } from '../../../../core/models';
+import { BindingInfo, ExchangeInfo, ExchangeType, QueueInfo } from '../../../../core/models';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { RabbitmqAdminService } from '../../../../core/services/rabbitmq-admin.service';
 import { httpErrorMessage } from '../../../../shared/utils/http-error';
@@ -21,6 +21,19 @@ export class RabbitmqConsoleTabComponent implements OnInit {
   isSendingDlq = false;
   newQueueName = '';
 
+  // Exchanges
+  exchanges: ExchangeInfo[] = [];
+  isLoadingExchanges = false;
+  errorExchanges = '';
+  readonly exchangeTypes: ExchangeType[] = ['direct', 'topic', 'fanout', 'headers'];
+  newExchange: { name: string; type: ExchangeType } = { name: '', type: 'direct' };
+
+  // Bindings
+  bindings: BindingInfo[] = [];
+  isLoadingBindings = false;
+  errorBindings = '';
+  newBinding = { exchangeName: '', queueName: '', routingKey: '' };
+
   constructor(
     private rabbit: RabbitmqAdminService,
     private notifications: NotificationService
@@ -28,6 +41,8 @@ export class RabbitmqConsoleTabComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadQueues();
+    this.loadExchanges();
+    this.loadBindings();
   }
 
   loadQueues(): void {
@@ -78,6 +93,98 @@ export class RabbitmqConsoleTabComponent implements OnInit {
         this.loadQueues();
       },
       error: err => this.notifications.error('Error al purgar cola', err),
+    });
+  }
+
+  deleteQueue(queueName: string): void {
+    if (!confirm(`¿Seguro que deseas ELIMINAR la cola '${queueName}'? Se perderán sus mensajes.`)) return;
+    this.rabbit.deleteQueue(queueName).subscribe({
+      next: () => {
+        this.notifications.info(`Cola '${queueName}' eliminada.`);
+        this.loadQueues();
+        this.loadBindings();
+      },
+      error: err => this.notifications.error(`Error al eliminar la cola '${queueName}'`, err),
+    });
+  }
+
+  // --- Exchanges ---
+  loadExchanges(): void {
+    this.isLoadingExchanges = true;
+    this.errorExchanges = '';
+    this.rabbit.listExchanges().subscribe({
+      next: data => { this.exchanges = data; this.isLoadingExchanges = false; },
+      error: err => { this.errorExchanges = httpErrorMessage(err); this.isLoadingExchanges = false; },
+    });
+  }
+
+  /** Exchanges internos de RabbitMQ (default y amq.*) no se pueden eliminar. */
+  isProtectedExchange(name: string): boolean {
+    return !name || name.startsWith('amq.');
+  }
+
+  /** Exchanges validos como origen de un binding (excluye el default). */
+  bindableExchanges(): ExchangeInfo[] {
+    return this.exchanges.filter(ex => !!ex.name);
+  }
+
+  createExchange(): void {
+    const name = this.newExchange.name.trim();
+    if (!name) return;
+    this.rabbit.createExchange({ name, type: this.newExchange.type, durable: true, autoDelete: false }).subscribe({
+      next: () => {
+        this.notifications.info(`Exchange '${name}' (${this.newExchange.type}) creado exitosamente.`);
+        this.newExchange.name = '';
+        this.loadExchanges();
+      },
+      error: err => this.notifications.error(`Error al crear el exchange '${name}'`, err),
+    });
+  }
+
+  deleteExchange(name: string): void {
+    if (!confirm(`¿Seguro que deseas eliminar el exchange '${name}'?`)) return;
+    this.rabbit.deleteExchange(name).subscribe({
+      next: () => {
+        this.notifications.info(`Exchange '${name}' eliminado.`);
+        this.loadExchanges();
+        this.loadBindings();
+      },
+      error: err => this.notifications.error(`Error al eliminar el exchange '${name}'`, err),
+    });
+  }
+
+  // --- Bindings ---
+  loadBindings(): void {
+    this.isLoadingBindings = true;
+    this.errorBindings = '';
+    this.rabbit.listBindings().subscribe({
+      next: data => { this.bindings = data; this.isLoadingBindings = false; },
+      error: err => { this.errorBindings = httpErrorMessage(err); this.isLoadingBindings = false; },
+    });
+  }
+
+  createBinding(): void {
+    const { exchangeName, queueName } = this.newBinding;
+    const routingKey = this.newBinding.routingKey.trim();
+    if (!exchangeName || !queueName) return;
+    this.rabbit.createBinding({ queueName, exchangeName, routingKey }).subscribe({
+      next: () => {
+        this.notifications.info(`Binding creado: ${exchangeName} → ${queueName} (routing key: '${routingKey}').`);
+        this.newBinding.routingKey = '';
+        this.loadBindings();
+      },
+      error: err => this.notifications.error('Error al crear el binding', err),
+    });
+  }
+
+  deleteBinding(b: BindingInfo): void {
+    if (!confirm(`¿Eliminar el binding ${b.source} → ${b.destination} (routing key '${b.routingKey}')?`)) return;
+    this.rabbit.deleteBinding(b.source, b.destination, b.routingKey ?? '').subscribe({
+      next: () => {
+        this.notifications.info('Binding eliminado.');
+        this.loadBindings();
+      },
+      error: err => this.notifications.error('Error al eliminar el binding', err),
     });
   }
 }

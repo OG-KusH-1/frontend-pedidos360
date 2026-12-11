@@ -48,13 +48,147 @@
             </span>
           </td>
           <td>
-            <button class="btn-sm btn-danger-outline" (click)="purgeQueue(q.name)">
+            <div class="row-actions">
+              <button class="btn-sm btn-danger-outline" (click)="purgeQueue(q.name)">
               Purgar
+            </button>
+              <button class="btn-sm btn-danger" (click)="deleteQueue(q.name)" title="Eliminar cola">
+                🗑️ Eliminar
+              </button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- EXCHANGES -->
+  <div class="business-panel mq-special-panel">
+    <div class="panel-header">
+      <div>
+        <h3>🔀 Exchanges</h3>
+        <small style="color: #64748b;">GET / POST / DELETE /api/admin/rabbitmq/exchanges</small>
+      </div>
+      <button class="btn-sm btn-outline" (click)="loadExchanges()" [disabled]="isLoadingExchanges">
+        {{ isLoadingExchanges ? 'Cargando...' : 'Refrescar Exchanges' }}
+      </button>
+    </div>
+
+    <div *ngIf="errorExchanges" class="alert-error" style="margin: 14px;">
+      <strong>Error al listar exchanges:</strong> {{ errorExchanges }}
+    </div>
+
+    <div class="card-action-box" style="margin: 14px;">
+      <h4>➕ Crear Exchange</h4>
+      <div class="inline-form">
+        <div class="form-group">
+          <label>Nombre:</label>
+          <input type="text" [(ngModel)]="newExchange.name" placeholder="ej: ex.pedidos360.custom" class="input-text" />
+        </div>
+        <div class="form-group">
+          <label>Tipo:</label>
+          <select [(ngModel)]="newExchange.type" class="input-select">
+            <option *ngFor="let t of exchangeTypes" [value]="t">{{ t }}</option>
+          </select>
+        </div>
+        <button class="btn-primary" (click)="createExchange()" [disabled]="!newExchange.name.trim()">
+          ➕ Crear Exchange
+        </button>
+      </div>
+    </div>
+
+    <table class="styled-table" *ngIf="exchanges.length > 0">
+      <thead>
+        <tr><th>Nombre</th><th>Tipo</th><th>Durable</th><th>Auto-delete</th><th>Acciones</th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let ex of exchanges">
+          <td><strong class="font-mono">{{ ex.name || '(default)' }}</strong></td>
+          <td><span class="badge badge-en_proceso">{{ ex.type }}</span></td>
+          <td>{{ ex.durable ? 'Sí' : 'No' }}</td>
+          <td>{{ ex.autoDelete ? 'Sí' : 'No' }}</td>
+          <td>
+            <button class="btn-sm btn-danger-outline" (click)="deleteExchange(ex.name)"
+                    [disabled]="isProtectedExchange(ex.name)"
+                    [title]="isProtectedExchange(ex.name) ? 'Exchange del sistema (no eliminable)' : 'Eliminar exchange'">
+              Eliminar
             </button>
           </td>
         </tr>
       </tbody>
     </table>
+    <div *ngIf="!isLoadingExchanges && !errorExchanges && exchanges.length === 0" class="empty-state">
+      <p>No hay exchanges para mostrar.</p>
+    </div>
+  </div>
+
+  <!-- BINDINGS -->
+  <div class="business-panel mq-special-panel">
+    <div class="panel-header">
+      <div>
+        <h3>🔗 Bindings (Exchange → Cola)</h3>
+        <small style="color: #64748b;">GET / POST / DELETE /api/admin/rabbitmq/bindings</small>
+      </div>
+      <button class="btn-sm btn-outline" (click)="loadBindings()" [disabled]="isLoadingBindings">
+        {{ isLoadingBindings ? 'Cargando...' : 'Refrescar Bindings' }}
+      </button>
+    </div>
+
+    <div *ngIf="errorBindings" class="alert-error" style="margin: 14px;">
+      <strong>Error al listar bindings:</strong> {{ errorBindings }}
+    </div>
+
+    <div class="card-action-box" style="margin: 14px;">
+      <h4>➕ Crear Binding</h4>
+      <div class="inline-form">
+        <div class="form-group">
+          <label>Exchange:</label>
+          <select [(ngModel)]="newBinding.exchangeName" class="input-select">
+            <option value="">-- seleccionar --</option>
+            <option *ngFor="let ex of bindableExchanges()" [value]="ex.name">{{ ex.name }} ({{ ex.type }})</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Cola:</label>
+          <select [(ngModel)]="newBinding.queueName" class="input-select">
+            <option value="">-- seleccionar --</option>
+            <option *ngFor="let q of queues" [value]="q.name">{{ q.name }}</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Routing Key:</label>
+          <input type="text" [(ngModel)]="newBinding.routingKey" placeholder="ej: pedidos.nuevo" class="input-text" />
+        </div>
+        <button class="btn-primary" (click)="createBinding()"
+                [disabled]="!newBinding.exchangeName || !newBinding.queueName">
+          ➕ Crear Binding
+        </button>
+      </div>
+    </div>
+
+    <table class="styled-table" *ngIf="bindings.length > 0">
+      <thead>
+        <tr><th>Exchange (origen)</th><th>Destino</th><th>Tipo destino</th><th>Routing Key</th><th>Acciones</th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let b of bindings">
+          <td><strong class="font-mono">{{ b.source || '(default)' }}</strong></td>
+          <td class="font-mono">{{ b.destination }}</td>
+          <td><span class="badge badge-default">{{ b.destinationType }}</span></td>
+          <td class="font-mono">{{ b.routingKey || '—' }}</td>
+          <td>
+            <button class="btn-sm btn-danger-outline" (click)="deleteBinding(b)"
+                    [disabled]="!b.source || b.destinationType !== 'queue'"
+                    title="Eliminar binding">
+              Eliminar
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="!isLoadingBindings && !errorBindings && bindings.length === 0" class="empty-state">
+      <p>No hay bindings para mostrar.</p>
+    </div>
   </div>
 
   <!-- PANEL DE PRUEBAS PARA LA DEFENSA -->
