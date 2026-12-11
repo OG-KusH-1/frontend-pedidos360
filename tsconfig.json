@@ -19,6 +19,8 @@
     "useDefineForClassFields": false,
     "lib": ["ES2022", "dom"]
   },
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.d.ts"],
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,
     "strictInjectionParameters": true,

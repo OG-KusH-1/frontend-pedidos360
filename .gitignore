@@ -18,10 +18,10 @@ out/
 .cache/
 
 # --- Variables de entorno y secretos ---
+# (environment.prod.ts SI se versiona: solo contiene IDs publicos de la SPA)
 .env
 .env.*
 !.env.example
-src/environments/environment.prod.ts
 src/environments/environment.staging.ts
 
 # --- IDEs y editores ---

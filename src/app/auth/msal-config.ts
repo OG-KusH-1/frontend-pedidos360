@@ -47,7 +47,7 @@ export function MSALInstanceFactory(): IPublicClientApplication {
     system: {
       loggerOptions: {
         loggerCallback,
-        logLevel: LogLevel.Info,
+        logLevel: environment.production ? LogLevel.Error : LogLevel.Info,
         piiLoggingEnabled: false, // NUNCA activar en produccion (datos personales)
       },
     },
