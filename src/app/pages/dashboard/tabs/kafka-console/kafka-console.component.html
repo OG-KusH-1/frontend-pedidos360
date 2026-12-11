@@ -1,0 +1,209 @@
+<section class="tab-content animate-fade">
+  <div class="section-title">
+    <h2>Streaming & Analítica en Tiempo Real (Apache Kafka)</h2>
+    <p>Arquitectura orientada a eventos con 3 Brokers + 3 Zookeepers (RF=3), Tópicos particionados, Consumer Groups, Kafka Streams, DLT y Admin REST API.</p>
+  </div>
+
+  <!-- KPIs EN TIEMPO REAL DE STREAMING -->
+  <div class="kpi-grid">
+    <div class="kpi-card card-blue">
+      <div class="kpi-icon">⚡</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Eventos de Órdenes</span>
+        <strong class="kpi-value">{{ kafkaAnalytics?.totalOrderEventsProcessed || 0 }}</strong>
+        <small class="kpi-detail">Tópico pedidos360.orders.events</small>
+        <small class="kpi-detail">Duplicados ignorados por idempotencia: {{ kafkaAnalytics?.totalDuplicatesIgnored || 0 }}</small>
+      </div>
+    </div>
+
+    <div class="kpi-card card-green">
+      <div class="kpi-icon">📈</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Métricas Streaming</span>
+        <strong class="kpi-value">{{ kafkaAnalytics?.totalMetricEventsProcessed || 0 }}</strong>
+        <small class="kpi-detail">Tópico pedidos360.analytics.metrics</small>
+      </div>
+    </div>
+
+    <div class="kpi-card card-amber">
+      <div class="kpi-icon">👥</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Consumer Groups</span>
+        <strong class="kpi-value">{{ kafkaConsumerGroups.length }}</strong>
+        <small class="kpi-detail">Procesamiento paralelo & fan-out</small>
+      </div>
+    </div>
+
+    <div class="kpi-card card-purple">
+      <div class="kpi-icon">🚨</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Eventos en DLT</span>
+        <strong class="kpi-value">{{ kafkaAnalytics?.totalDltEvents || 0 }}</strong>
+        <small class="kpi-detail">pedidos360.orders.events.dlt</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMINISTRACIÓN DE TÓPICOS KAFKA -->
+  <div class="business-panel kafka-special-panel">
+    <div class="panel-header">
+      <div>
+        <h3>📡 Tópicos Kafka (Particiones, Réplicas, Retención & Cleanup)</h3>
+        <small style="color: #64748b;">Gestionado vía Kafka AdminClient API (/api/admin/kafka/topics)</small>
+      </div>
+      <button class="btn-sm btn-outline" (click)="loadKafkaData()" [disabled]="isLoadingKafka">
+        {{ isLoadingKafka ? 'Actualizando...' : 'Refrescar Kafka' }}
+      </button>
+    </div>
+
+    <div *ngIf="errorKafka" class="alert-error" style="margin: 14px;">
+      <strong>Aviso Clúster Kafka:</strong> {{ errorKafka }}
+    </div>
+
+    <table class="styled-table" *ngIf="kafkaTopics.length > 0">
+      <thead>
+        <tr>
+          <th>Nombre del Tópico</th>
+          <th>Particiones</th>
+          <th>Réplicas</th>
+          <th>Retención (Tiempo / Bytes)</th>
+          <th>Cleanup Policy</th>
+          <th>Acciones Admin</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let t of kafkaTopics">
+          <td><strong class="font-mono">{{ t.name }}</strong></td>
+          <td><span class="badge badge-en_proceso">{{ t.partitions }} part.</span></td>
+          <td><span class="badge badge-completado">RF: {{ t.replicationFactor }}</span></td>
+          <td class="font-mono">
+            <div>{{ t.retentionMs }} ms</div>
+            <small class="text-muted">{{ t.retentionBytes ?? 'Sin límite' }} bytes</small>
+          </td>
+          <td><span class="badge badge-default">{{ t.cleanupPolicy }}</span></td>
+          <td style="display: flex; gap: 6px;">
+            <button class="btn-sm btn-outline" (click)="updateKafkaTopicRetention(t.name)">
+              ⏱️ Ajustar Retención
+            </button>
+            <button class="btn-sm btn-danger-outline" (click)="deleteKafkaTopic(t.name)"
+                    [disabled]="t.name.startsWith('pedidos360.')">
+              Eliminar
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- CREAR TÓPICO + LABORATORIO DE STREAMING Y ERRORES DLT -->
+  <div class="demo-grid">
+    <div class="demo-card">
+      <h4>➕ Crear Nuevo Tópico Kafka (Admin API)</h4>
+      <p class="demo-desc">Crea un tópico con particiones, factor de replicación, retención y <code class="code">cleanup.policy</code> personalizados.</p>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Nombre del Tópico:</label>
+          <input type="text" [(ngModel)]="newKafkaTopic.name" placeholder="ej: pedidos360.audit.custom" class="input-text" />
+        </div>
+        <div class="form-group">
+          <label>Particiones / Réplicas:</label>
+          <div style="display: flex; gap: 6px;">
+            <input type="number" [(ngModel)]="newKafkaTopic.partitions" min="1" class="input-text" title="Particiones" />
+            <input type="number" [(ngModel)]="newKafkaTopic.replicationFactor" min="1" max="3" class="input-text" title="Factor Replicación" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Retención (ms):</label>
+          <input type="text" [(ngModel)]="newKafkaTopic.retentionMs" class="input-text" />
+        </div>
+        <div class="form-group">
+          <label>Retención (bytes, opcional):</label>
+          <input type="text" [(ngModel)]="newKafkaTopic.retentionBytes" placeholder="52428800" class="input-text" />
+        </div>
+        <div class="form-group">
+          <label>Cleanup Policy:</label>
+          <select [(ngModel)]="newKafkaTopic.cleanupPolicy" class="input-select">
+            <option value="delete">delete</option>
+            <option value="compact">compact</option>
+            <option value="compact,delete">compact,delete</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn-primary btn-full" style="margin-top: 12px;"
+              (click)="createKafkaTopic()"
+              [disabled]="!newKafkaTopic.name.trim()">
+        ➕ Crear Tópico vía AdminClient
+      </button>
+    </div>
+
+    <div class="demo-card">
+      <h4>🧪 Laboratorio Streaming, Reintentos & DLT</h4>
+      <p class="demo-desc">Prueba el flujo de eventos tipados (<code class="code">OrderStreamEventDTO</code>) o simula un fallo para evidenciar los reintentos y el envío al <code class="code">.dlt</code>.</p>
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 18px;">
+        <button class="btn-success btn-full" (click)="simulateKafkaEvent(false)" [disabled]="isSimulatingKafka">
+          ⚡ Emitir Evento de Streaming Válido
+        </button>
+        <button class="btn-danger btn-full" (click)="simulateKafkaEvent(true)" [disabled]="isSimulatingKafka">
+          🚨 Simular Payload Defectuoso (Reintentos → DLT)
+        </button>
+        <button class="btn-primary btn-full" (click)="runKafkaLoadTest()" [disabled]="isSimulatingKafka">
+          🚀 Prueba de Carga (500 eventos)
+        </button>
+        <button class="btn-outline btn-full" (click)="reprocessKafkaDlt()" [disabled]="isSimulatingKafka">
+          ♻️ Reprocesar Mensajes DLT
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONSUMER GROUPS INSPECTOR & EVENTOS RECIENTES -->
+  <div class="demo-grid" style="margin-top: 20px;">
+    <div class="business-panel" style="margin-bottom: 0;">
+      <div class="panel-header">
+        <h3>👥 Consumer Groups Activos</h3>
+      </div>
+      <table class="styled-table" *ngIf="kafkaConsumerGroups.length > 0">
+        <thead>
+          <tr><th>Group ID</th><th>Estado</th><th>Miembros</th><th>Lag</th><th>Particiones Asignadas</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let cg of kafkaConsumerGroups">
+            <td><strong class="font-mono">{{ cg.groupId }}</strong></td>
+            <td><span class="badge badge-completado">{{ cg.state }}</span></td>
+            <td>{{ cg.membersCount }}</td>
+            <td>
+              <span class="badge" [ngClass]="(cg.totalLag ?? 0) > 0 ? 'badge-pendiente' : 'badge-completado'">
+                {{ cg.totalLag ?? 0 }}
+              </span>
+            </td>
+            <td style="font-size: 0.78rem;" class="font-mono">{{ cg.topics.join(', ') || 'Sin asignaciones' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div *ngIf="kafkaConsumerGroups.length === 0" class="empty-state">
+        <p>No hay Consumer Groups activos detectados.</p>
+      </div>
+    </div>
+
+    <div class="business-panel" style="margin-bottom: 0;">
+      <div class="panel-header">
+        <h3>📜 Últimos Eventos Consumidos en Streaming</h3>
+      </div>
+      <div style="max-height: 260px; overflow-y: auto; padding: 12px;">
+        <div *ngFor="let ev of (kafkaAnalytics?.recentEvents || [])"
+             style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; font-size: 0.82rem;">
+          <div style="display: flex; justify-content: space-between;">
+            <span class="badge" [ngClass]="ev.eventType === 'DLT_CAPTURED' ? 'badge-cancelado' : 'badge-en_proceso'">
+              {{ ev.eventType }}
+            </span>
+            <span class="font-mono text-muted">P{{ ev.partition }} | Offset {{ ev.offset }}</span>
+          </div>
+          <div style="margin-top: 4px; color: #334155;">{{ ev.summary }}</div>
+        </div>
+        <div *ngIf="!(kafkaAnalytics?.recentEvents?.length)" class="empty-state">
+          <p>Aún no se registran eventos de streaming en esta sesión.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

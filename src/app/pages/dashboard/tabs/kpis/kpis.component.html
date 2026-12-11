@@ -1,0 +1,101 @@
+<section class="tab-content animate-fade">
+  <div class="section-title">
+    <h2>Métricas Operacionales en Tiempo Real</h2>
+    <p>Supervisión del flujo gastronómico, inventario y ventas activas.</p>
+  </div>
+
+  <!-- TARJETAS DE KPIS -->
+  <div class="kpi-grid">
+    <div class="kpi-card card-blue">
+      <div class="kpi-icon">📦</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Total Pedidos</span>
+        <strong class="kpi-value">{{ ordersSvc.orders.length }}</strong>
+        <small class="kpi-detail">Histórico en Oracle DB</small>
+      </div>
+    </div>
+
+    <div class="kpi-card card-amber">
+      <div class="kpi-icon">⏳</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Pedidos en Proceso</span>
+        <strong class="kpi-value">{{ ordersSvc.countActive() }}</strong>
+        <small class="kpi-detail">Comandas y cocina activas</small>
+      </div>
+    </div>
+
+    <div class="kpi-card card-green">
+      <div class="kpi-icon">🍔</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Platos en Menú</span>
+        <strong class="kpi-value">{{ productsSvc.products.length }}</strong>
+        <small class="kpi-detail">Disponibles en el catálogo</small>
+      </div>
+    </div>
+
+    <div class="kpi-card card-purple">
+      <div class="kpi-icon">💰</div>
+      <div class="kpi-info">
+        <span class="kpi-label">Inventario Valorado</span>
+        <strong class="kpi-value">$ {{ productsSvc.calculateInventoryValue() | number:'1.0-0' }}</strong>
+        <small class="kpi-detail">Total valorización stock</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESUMEN DE ESTADOS DE PEDIDOS -->
+  <div class="business-panel">
+    <div class="panel-header">
+      <h3>Distribución de Estados de Pedidos</h3>
+      <button class="btn-sm btn-outline" (click)="ordersSvc.load()">Actualizar</button>
+    </div>
+    <div class="status-summary-bar">
+      <div class="status-item">
+        <span class="status-dot dot-gray"></span>
+        <span>Creados: <strong>{{ ordersSvc.countByStatus('CREADO') }}</strong></span>
+      </div>
+      <div class="status-item">
+        <span class="status-dot dot-blue"></span>
+        <span>Aceptados: <strong>{{ ordersSvc.countByStatus('ACEPTADO') }}</strong></span>
+      </div>
+      <div class="status-item">
+        <span class="status-dot dot-amber"></span>
+        <span>En Preparación: <strong>{{ ordersSvc.countByStatus('EN_PROCESO') }}</strong></span>
+      </div>
+      <div class="status-item">
+        <span class="status-dot dot-green"></span>
+        <span>Completados: <strong>{{ ordersSvc.countByStatus('COMPLETADO') }}</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESUMEN DE COMANDAS RECIENTES -->
+  <div class="business-panel">
+    <div class="panel-header">
+      <h3>Últimas Órdenes Registradas</h3>
+      <button class="btn-sm btn-primary" (click)="goToOrders.emit()">Ir al Comandero →</button>
+    </div>
+    <table class="styled-table">
+      <thead>
+        <tr><th>N° Orden</th><th>Detalle de Comanda</th><th>Estado</th><th>Acción Rápida</th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let o of ordersSvc.orders.slice(0, 5)">
+          <td><strong>#{{ o.id }}</strong></td>
+          <td>{{ o.descripcion }}</td>
+          <td><span class="badge" [ngClass]="getOrderBadge(o.estado)">{{ o.estado }}</span></td>
+          <td>
+            <button *ngIf="o.estado === 'CREADO' || o.estado === 'PENDIENTE'"
+                    class="btn-sm btn-success"
+                    (click)="ordersSvc.acceptAndNotify(o.id)">
+              ⚡ Aceptar Pedido
+            </button>
+            <span *ngIf="o.estado !== 'CREADO' && o.estado !== 'PENDIENTE'" class="text-muted">
+              Procesado
+            </span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

@@ -1,0 +1,208 @@
+<section class="tab-content animate-fade">
+  <div class="section-title">
+    <h2>Comandero Digital de Pedidos (Punto de Venta)</h2>
+    <p>Selecciona los platos visualmente del catálogo para armar la comanda, guardarla en Oracle DB y disparar RabbitMQ.</p>
+  </div>
+
+  <!-- COMANDERO SPLIT LAYOUT -->
+  <div class="pos-layout">
+
+    <!-- COLUMNA IZQUIERDA: MENÚ VISUAL DE PRODUCTOS -->
+    <div class="pos-catalog-panel">
+      <div class="pos-header-actions">
+        <div class="pos-category-chips">
+          <button *ngFor="let cat of getAvailableCategories()"
+                  class="chip-btn"
+                  [class.active]="selectedCategory === cat"
+                  (click)="selectedCategory = cat">
+            {{ cat === 'TODOS' ? '🍽️ Todos' : cat }}
+          </button>
+        </div>
+        <div class="pos-search">
+          <input type="text"
+                 [(ngModel)]="comandaSearchTerm"
+                 placeholder="🔍 Buscar plato, bebida o postre..."
+                 class="input-search" />
+        </div>
+      </div>
+
+      <!-- GRID VISUAL DE PRODUCTOS SELECCIONABLES -->
+      <div class="pos-grid">
+        <div class="pos-product-card"
+             *ngFor="let p of getComandaCatalog()"
+             (click)="comanda.add(p)"
+             [class.in-ticket]="comanda.qtyOf(p) > 0">
+          <div class="card-badge-row">
+            <span class="pos-card-icon">{{ productsSvc.getIcon(p) }}</span>
+            <span class="pos-qty-pill" *ngIf="comanda.qtyOf(p) > 0">
+              {{ comanda.qtyOf(p) }}x en ticket
+            </span>
+          </div>
+          <div class="pos-card-body">
+            <h4 class="pos-product-title">{{ p.nombre }}</h4>
+            <p class="pos-product-desc">{{ p.descripcion || 'Especialidad gastronómica de la casa.' }}</p>
+          </div>
+          <div class="pos-card-footer">
+            <span class="pos-product-price">$ {{ p.precio | number:'1.0-0' }}</span>
+            <button class="btn-add-ticket" (click)="$event.stopPropagation(); comanda.add(p)">
+              + Agregar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="getComandaCatalog().length === 0" class="empty-state">
+        <p>No se encontraron productos en esta categoría o con ese nombre.</p>
+      </div>
+    </div>
+
+    <!-- COLUMNA DERECHA: TICKET DE COMANDA EN CURSO -->
+    <div class="pos-ticket-panel">
+      <div class="ticket-card">
+        <div class="ticket-header">
+          <div class="ticket-title-row">
+            <h3>🧾 Comanda Actual</h3>
+            <button class="btn-sm btn-clear" (click)="comanda.clear()" [disabled]="comanda.items.length === 0">
+              Limpiar
+            </button>
+          </div>
+
+          <!-- CONFIGURACIÓN DE MESA Y CLIENTE -->
+          <div class="ticket-meta-grid">
+            <div class="meta-field">
+              <label>Mesa / Destino:</label>
+              <select [(ngModel)]="comanda.selectedMesa" class="input-select-sm">
+                <option *ngFor="let m of comanda.mesasDisponibles" [value]="m">{{ m }}</option>
+              </select>
+            </div>
+            <div class="meta-field">
+              <label>Cliente / Nombre:</label>
+              <input type="text"
+                     [(ngModel)]="comanda.clienteNombre"
+                     placeholder="Ej: Mesa VIP, Carlos..."
+                     class="input-text-sm" />
+            </div>
+          </div>
+        </div>
+
+        <!-- ITEMS EN EL TICKET -->
+        <div class="ticket-body">
+          <div *ngIf="comanda.items.length === 0" class="ticket-empty">
+            <span class="ticket-empty-icon">🛒</span>
+            <p><strong>Comanda vacía</strong></p>
+            <small>Haz clic en cualquier plato del menú a la izquierda para armar el pedido.</small>
+          </div>
+
+          <div class="ticket-items-list" *ngIf="comanda.items.length > 0">
+            <div class="ticket-item-row" *ngFor="let item of comanda.items">
+              <div class="item-info">
+                <span class="item-name">{{ item.product.nombre }}</span>
+                <small class="item-unit-price">$ {{ item.product.precio | number:'1.0-0' }} c/u</small>
+              </div>
+
+              <div class="item-stepper">
+                <button class="btn-step" (click)="comanda.decrease(item)">−</button>
+                <span class="item-qty">{{ item.cantidad }}</span>
+                <button class="btn-step" (click)="comanda.increase(item)">+</button>
+              </div>
+
+              <div class="item-subtotal">
+                $ {{ (item.product.precio * item.cantidad) | number:'1.0-0' }}
+              </div>
+
+              <button class="btn-remove-item" (click)="comanda.remove(item)" title="Quitar">
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OBSERVACIONES & NOTAS A COCINA -->
+        <div class="ticket-notes-box" *ngIf="comanda.items.length > 0">
+          <label>Notas para Cocina / Despacho:</label>
+          <input type="text"
+                 [(ngModel)]="comanda.notas"
+                 placeholder="Ej: Sin sal, salsa aparte, bien cocido..."
+                 class="input-text-sm" />
+        </div>
+
+        <!-- TOTALES Y CONFIRMACIÓN -->
+        <div class="ticket-footer">
+          <div class="ticket-totals-summary">
+            <div class="totals-line">
+              <span>Platos / Ítems:</span>
+              <strong>{{ comanda.count() }} unidades</strong>
+            </div>
+            <div class="totals-line line-grand-total">
+              <span>TOTAL A PAGAR:</span>
+              <strong class="grand-total-amount">$ {{ comanda.total() | number:'1.0-0' }} CLP</strong>
+            </div>
+          </div>
+
+          <button class="btn-confirm-order"
+                  (click)="confirmarComanda()"
+                  [disabled]="comanda.items.length === 0 || isCreatingOrder">
+            <span *ngIf="!isCreatingOrder">🔥 Confirmar Pedido & Enviar a Cocina</span>
+            <span *ngIf="isCreatingOrder">⏳ Guardando Pedido en Oracle DB...</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- TABLA COMPLETA DE PEDIDOS EN EL SISTEMA & DISPARADOR RABBITMQ     -->
+  <!-- ================================================================= -->
+  <div class="business-panel" style="margin-top: 30px;">
+    <div class="panel-header">
+      <div>
+        <h3>📋 Historial de Pedidos & Estado de Flujo Asíncrono</h3>
+        <small style="color: #64748b;">Los pedidos en estado CREADO pueden ser Aceptados para disparar eventos a RabbitMQ</small>
+      </div>
+      <button class="btn-sm btn-outline" (click)="ordersSvc.load()" [disabled]="ordersSvc.isLoading">
+        {{ ordersSvc.isLoading ? 'Cargando...' : 'Actualizar Historial' }}
+      </button>
+    </div>
+
+    <div *ngIf="ordersSvc.error" class="alert-error">
+      <strong>Error:</strong> {{ ordersSvc.error }}
+    </div>
+
+    <table class="styled-table" *ngIf="ordersSvc.orders.length > 0">
+      <thead>
+        <tr>
+          <th style="width: 70px;">ID</th>
+          <th>Detalle de la Comanda</th>
+          <th style="width: 140px;">Estado</th>
+          <th style="width: 280px;">Flujo Asíncrono RabbitMQ</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let o of ordersSvc.orders">
+          <td><strong>#{{ o.id }}</strong></td>
+          <td>
+            <div class="order-desc-text">{{ o.descripcion }}</div>
+          </td>
+          <td><span class="badge" [ngClass]="getOrderBadge(o.estado)">{{ o.estado }}</span></td>
+          <td>
+            <button *ngIf="o.estado === 'CREADO' || o.estado === 'PENDIENTE'"
+                    class="btn-sm btn-success btn-full"
+                    (click)="ordersSvc.acceptAndNotify(o.id)">
+              ⚡ Aceptar (Emitir Tareas a RabbitMQ)
+            </button>
+            <span *ngIf="o.estado === 'ACEPTADO'" class="tag-success">
+              ✓ Comandas emitidas a RabbitMQ
+            </span>
+            <span *ngIf="o.estado !== 'CREADO' && o.estado !== 'PENDIENTE' && o.estado !== 'ACEPTADO'" class="text-muted">
+              {{ o.estado }}
+            </span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div *ngIf="!ordersSvc.isLoading && ordersSvc.orders.length === 0" class="empty-state">
+      <p>No hay pedidos registrados en el sistema. ¡Crea el primero con el Comandero arriba!</p>
+    </div>
+  </div>
+</section>

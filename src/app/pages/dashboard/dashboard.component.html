@@ -1,0 +1,64 @@
+<div class="dashboard-container">
+
+  <!-- HEADER DE NEGOCIO -->
+  <header class="app-header">
+    <div class="brand-area">
+      <div class="brand-logo">🍕</div>
+      <div>
+        <h1 class="brand-title">Pedidos360</h1>
+        <p class="brand-tagline">Plataforma de Comandas, Gastronomía & Logística Cloud Native</p>
+      </div>
+    </div>
+
+    <div class="user-profile">
+      <div class="user-meta">
+        <span class="user-name">{{ user?.name ?? 'Operador del Sistema' }}</span>
+        <span class="user-role-badge" *ngIf="user?.roles?.length">
+          {{ user?.roles?.join(', ') }}
+        </span>
+      </div>
+      <button class="btn-logout" (click)="logout()" title="Cerrar sesión segura">
+        Cerrar Sesión
+      </button>
+    </div>
+  </header>
+
+  <!-- BARRA DE PESTAÑAS (NAVEGACIÓN MODULAR) -->
+  <nav class="tabs-nav">
+    <button class="tab-btn" [class.active]="activeTab === 'metrics'" (click)="activeTab = 'metrics'">
+      📊 Dashboard & KPIs
+    </button>
+    <button class="tab-btn tab-btn-comanda" [class.active]="activeTab === 'orders'" (click)="activeTab = 'orders'">
+      🧾 Comandero & Pedidos
+      <span class="tab-counter-badge" *ngIf="comanda.items.length > 0">{{ comanda.items.length }} en ticket</span>
+      <span class="tab-counter-badge counter-muted" *ngIf="comanda.items.length === 0">({{ ordersSvc.orders.length }})</span>
+    </button>
+    <button class="tab-btn" [class.active]="activeTab === 'products'" (click)="activeTab = 'products'">
+      🍔 Catálogo Gastronómico ({{ productsSvc.products.length }})
+    </button>
+    <button class="tab-btn tab-btn-highlight" [class.active]="activeTab === 'rabbitmq'" (click)="activeTab = 'rabbitmq'">
+      🐰 Consola RabbitMQ & DLQ
+    </button>
+    <button class="tab-btn tab-btn-kafka" [class.active]="activeTab === 'kafka'" (click)="activeTab = 'kafka'">
+      ⚡ Kafka Streaming & Analítica
+    </button>
+    <button class="tab-btn" [class.active]="activeTab === 'security'" (click)="activeTab = 'security'">
+      🛡️ Auditoría JWT
+    </button>
+  </nav>
+
+  <!-- NOTIFICACIONES GLOBALES (info / error) -->
+  <div class="toast-alert" [ngClass]="notifications.type === 'error' ? 'toast-error' : 'toast-info'" *ngIf="notifications.message" role="alert">
+    <span>{{ notifications.type === 'error' ? '⚠️' : 'ℹ️' }} {{ notifications.message }}</span>
+    <button class="toast-close" (click)="notifications.clear()">✕</button>
+  </div>
+
+  <!-- CONTENIDO DE LA PESTAÑA ACTIVA -->
+  <app-kpis-tab *ngIf="activeTab === 'metrics'" (goToOrders)="activeTab = 'orders'"></app-kpis-tab>
+  <app-orders-tab *ngIf="activeTab === 'orders'"></app-orders-tab>
+  <app-catalog-tab *ngIf="activeTab === 'products'" (goToOrders)="activeTab = 'orders'"></app-catalog-tab>
+  <app-rabbitmq-console-tab *ngIf="activeTab === 'rabbitmq'"></app-rabbitmq-console-tab>
+  <app-kafka-console-tab *ngIf="activeTab === 'kafka'"></app-kafka-console-tab>
+  <app-jwt-audit-tab *ngIf="activeTab === 'security'"></app-jwt-audit-tab>
+
+</div>

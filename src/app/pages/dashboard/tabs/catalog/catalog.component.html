@@ -1,0 +1,95 @@
+<section class="tab-content animate-fade">
+  <div class="section-title">
+    <h2>Catálogo Gastronómico & Stock</h2>
+    <p>Administración de platos, bebidas, precios y control de inventario en tiempo real.</p>
+  </div>
+
+  <!-- FORMULARIO PARA AGREGAR PRODUCTO -->
+  <div class="card-action-box" *ngIf="showNewProductForm">
+    <h4>➕ Agregar Nuevo Plato o Bebida al Menú</h4>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Nombre del Producto:</label>
+        <input type="text" [(ngModel)]="newProduct.nombre" placeholder="Ej: Pizza Suprema Familiar" class="input-text" />
+      </div>
+      <div class="form-group">
+        <label>Categoría:</label>
+        <select [(ngModel)]="newProduct.categoria" class="input-select">
+          <option value="Platos Fuertes">Platos Fuertes</option>
+          <option value="Comida">Comida / Hamburguesas</option>
+          <option value="Bebidas">Bebidas & Jugos</option>
+          <option value="Postres">Postres & Dulces</option>
+          <option value="Snacks">Snacks & Entradas</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Precio ($ CLP):</label>
+        <input type="number" [(ngModel)]="newProduct.precio" placeholder="Ej: 12900" class="input-text" />
+      </div>
+      <div class="form-group">
+        <label>Stock Inicial:</label>
+        <input type="number" [(ngModel)]="newProduct.stock" placeholder="Ej: 25" class="input-text" />
+      </div>
+    </div>
+    <div class="form-group" style="margin-top: 10px;">
+      <label>Descripción:</label>
+      <input type="text" [(ngModel)]="newProduct.descripcion" placeholder="Ingredientes o descripción del producto..." class="input-text" />
+    </div>
+    <div class="form-actions" style="margin-top: 12px; display: flex; gap: 10px;">
+      <button class="btn-primary" (click)="saveProduct()" [disabled]="!newProduct.nombre || !newProduct.precio">
+        Guardar en Menú
+      </button>
+      <button class="btn-outline" (click)="showNewProductForm = false">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- BARRA DE ACCIONES Y BÚSQUEDA -->
+  <div class="catalog-toolbar">
+    <div class="search-box">
+      <input type="text" [(ngModel)]="productFilter" placeholder="🔍 Buscar plato o categoría..." class="input-text" />
+    </div>
+    <div class="toolbar-actions">
+      <button class="btn-primary" (click)="showNewProductForm = !showNewProductForm">
+        {{ showNewProductForm ? '✕ Cerrar Formulario' : '➕ Nuevo Producto' }}
+      </button>
+      <button class="btn-outline" (click)="productsSvc.load()" [disabled]="productsSvc.isLoading">
+        Actualizar
+      </button>
+    </div>
+  </div>
+
+  <div *ngIf="productsSvc.error" class="alert-error">
+    <strong>Error de Catálogo:</strong> {{ productsSvc.error }}
+  </div>
+
+  <!-- GRID DE TARJETAS DE PRODUCTOS -->
+  <div class="products-grid" *ngIf="filteredProducts().length > 0">
+    <div class="product-card" *ngFor="let p of filteredProducts()">
+      <div class="card-top">
+        <span class="category-tag">{{ p.categoria || 'Menú' }}</span>
+        <span class="stock-badge" [ngClass]="p.stock > 5 ? 'stock-ok' : (p.stock > 0 ? 'stock-low' : 'stock-out')">
+          {{ p.stock > 0 ? p.stock + ' en stock' : 'Agotado' }}
+        </span>
+      </div>
+      <div class="product-header-with-icon">
+        <span class="big-icon">{{ productsSvc.getIcon(p) }}</span>
+        <h4 class="product-name">{{ p.nombre }}</h4>
+      </div>
+      <p class="product-desc">{{ p.descripcion || 'Sin descripción disponible.' }}</p>
+      <div class="card-bottom">
+        <span class="product-price">$ {{ p.precio | number:'1.0-0' }}</span>
+        <div class="card-btns">
+          <button class="btn-sm btn-outline" (click)="adjustStock(p, 5)" title="Añadir 5 unidades">
+            +5 Stock
+          </button>
+          <button class="btn-sm btn-primary" (click)="addToComanda(p)" title="Añadir a la comanda activa">
+            + Comanda
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div *ngIf="!productsSvc.isLoading && filteredProducts().length === 0" class="empty-state">
+    <p>No se encontraron productos que coincidan con la búsqueda.</p>
+  </div>
+</section>

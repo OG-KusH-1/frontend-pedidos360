@@ -1,0 +1,92 @@
+<section class="tab-content animate-fade">
+  <div class="section-title">
+    <h2>Laboratorio RabbitMQ & Dead Letter Queue (DLQ)</h2>
+    <p>Consola técnica para verificar el clúster (2 nodos), las 6 colas, exchanges y simular fallos para la defensa.</p>
+  </div>
+
+  <!-- TARJETA PRINCIPAL DE COLAS -->
+  <div class="business-panel mq-special-panel">
+    <div class="panel-header">
+      <div>
+        <h3>🐰 Estado del Clúster de Mensajería</h3>
+        <small style="color: #64748b;">Consumidores con Manual ACK en puerto 8082 + Admin REST en BFF (8080)</small>
+      </div>
+      <div class="panel-header-actions">
+        <button class="btn-sm btn-outline" (click)="loadQueues()" [disabled]="isLoadingQueues">
+          {{ isLoadingQueues ? 'Cargando...' : 'Refrescar Colas' }}
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="errorQueues" class="alert-error">
+      <strong>Error de conexión RabbitMQ:</strong> {{ errorQueues }}
+    </div>
+
+    <!-- TABLA DE COLAS -->
+    <table class="styled-table" *ngIf="queues.length > 0">
+      <thead>
+        <tr>
+          <th>Nombre de la Cola</th>
+          <th>Mensajes (Ready)</th>
+          <th>Consumidores</th>
+          <th>Clasificación</th>
+          <th>Acción de Limpieza</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let q of queues">
+          <td><strong class="font-mono">{{ q.name }}</strong></td>
+          <td>
+            <span class="badge" [ngClass]="q.messageCount > 0 ? 'badge-pendiente' : 'badge-completado'">
+              {{ q.messageCount }} mensajes
+            </span>
+          </td>
+          <td>{{ q.consumerCount }} escuchando</td>
+          <td>
+            <span class="badge" [ngClass]="q.name.includes('.dlq') ? 'badge-cancelado' : 'badge-en_proceso'">
+              {{ q.name.includes('.dlq') ? '⚠️ DEAD LETTER QUEUE (DLQ)' : '⚡ COLA DE TRABAJO' }}
+            </span>
+          </td>
+          <td>
+            <button class="btn-sm btn-danger-outline" (click)="purgeQueue(q.name)">
+              Purgar
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PANEL DE PRUEBAS PARA LA DEFENSA -->
+  <div class="demo-grid">
+    <!-- CAJA 1: SIMULACIÓN DE FALLO A DLQ -->
+    <div class="demo-card">
+      <h4>🧪 Simular Fallo y Desvío a DLQ (Pregunta P8)</h4>
+      <p class="demo-desc">Envía un mensaje con fallo forzado para demostrar que el consumidor ejecuta <code class="code">basicNack(requeue=false)</code> y el mensaje aterriza en la cola DLQ.</p>
+      <div class="form-group">
+        <label>Selecciona el Flujo a Probar:</label>
+        <select [(ngModel)]="selectedDlqTask" class="input-select">
+          <option value="email">Notificación por Email (q.cmd.email → .dlq)</option>
+          <option value="kitchen">Ticket de Cocina (q.cmd.kitchen → .dlq)</option>
+          <option value="invoice">Generación de Factura (q.cmd.invoice → .dlq)</option>
+        </select>
+      </div>
+      <button class="btn-danger btn-full" (click)="triggerSimulatedFailure()" [disabled]="isSendingDlq">
+        {{ isSendingDlq ? 'Disparando Fallo...' : '🚨 Disparar Fallo hacia DLQ' }}
+      </button>
+    </div>
+
+    <!-- CAJA 2: ADMIN API CREACIÓN DINÁMICA -->
+    <div class="demo-card">
+      <h4>⚙️ Microservicio Administrador REST (Pregunta P9)</h4>
+      <p class="demo-desc">Crea una nueva cola dinámicamente en el clúster a través del endpoint validado <code class="code">POST /api/admin/rabbitmq/queues</code>.</p>
+      <div class="form-group">
+        <label>Nombre de la Nueva Cola:</label>
+        <input type="text" [(ngModel)]="newQueueName" placeholder="ej: q.cmd.despacho" class="input-text" />
+      </div>
+      <button class="btn-primary btn-full" (click)="createCustomQueue()" [disabled]="!newQueueName.trim()">
+        ➕ Crear Cola vía REST
+      </button>
+    </div>
+  </div>
+</section>
